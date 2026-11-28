@@ -384,6 +384,24 @@ fn declarative_node_and_ci_configuration_cannot_launch_old_project_scripts() {
     assert!(tree.run().findings.is_empty());
 }
 #[test]
+fn worker_workerd_smoke_is_the_only_allowed_node_test_command() {
+    let tree = Tree::new();
+    for script in [
+        r#"{"scripts":{"dev":"node --test test/workerd-smoke.ts"}}"#,
+        r#"{"scripts":{"test:workerd":"node --test test/other.ts"}}"#,
+        r#"{"scripts":{"test:workerd":"node --test test/workerd-smoke.ts --watch"}}"#,
+    ] {
+        tree.put("worker/package.json", script.as_bytes());
+        assert!(tree.rule("json-launcher"));
+    }
+    tree.put(
+        "worker/package.json",
+        br#"{"scripts":{"test:workerd":"node --test test/workerd-smoke.ts"}}"#,
+    );
+    assert!(tree.run().findings.is_empty());
+}
+
+#[test]
 fn ignored_private_files_are_not_candidates_and_published_private_paths_are_not_read() {
     let tree = Tree::new();
     tree.put(".gitignore", b"private/\n.env\n");

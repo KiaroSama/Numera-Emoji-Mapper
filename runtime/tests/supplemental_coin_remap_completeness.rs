@@ -324,5 +324,63 @@ fn local_completeness_preserves_dry_empty_remote_failure_and_unique_match_contra
     }
 }
 
+#[test]
+fn combined_image_failures_write_candidates_and_report_the_failure_breakdown() {
+    let root = tooling_fixture::Root::new("remap combined image failures");
+    let files = files(&root.0);
+    let backup = files.output.with_extension("prebroken.json");
+    std::fs::write(&backup, PRIOR_BACKUP).unwrap();
+    std::fs::write(files.images.join("broken.png"), b"not an image").unwrap();
+    let server = remote(true);
+    let log = rt::logging::RunLog::open(&root.0, "remap-completeness", vec![]);
+    assert_eq!(
+        run(&files, &server.telegram(), options(true), &log).unwrap(),
+        3
+    );
+    assert_eq!(server.finish().len(), 5);
+    assert_eq!(read_json(&files.candidates), json!({"aaa":"new-a"}));
+    assert_eq!(std::fs::read(&files.output).unwrap(), OLD);
+    assert_eq!(std::fs::read(&backup).unwrap(), PRIOR_BACKUP);
+    let events = std::fs::read_to_string(log.path.as_ref().unwrap()).unwrap();
+    assert!(events.contains("local_failed=1 remote_failed=1 failed_images=2"));
+    assert!(
+        events.contains("Review the --candidates file and repair failed inputs before reapplying.")
+    );
+    drop(log);
+    root.clean().unwrap();
+}
+
+#[test]
+fn dry_run_accepts_a_distinct_backup_hardlink_without_writing_maps() {
+    let root = tooling_fixture::Root::new("remap dry backup link");
+    let files = files(&root.0);
+    std::fs::hard_link(&files.output, files.output.with_extension("prebroken.json")).unwrap();
+    std::fs::write(&files.candidates, PRIOR_CANDIDATES).unwrap();
+    let member = json!({"custom_emoji_id":"new-a","file_unique_id":"u-a","file_id":"a"});
+    let digest = rt::coin_remap_cache::manifest(std::slice::from_ref(&member)).unwrap();
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let signature = STANDARD.encode(rt::codec_image::remap_signature(ART).unwrap());
+    std::fs::write(
+        &files.cache,
+        serde_json::to_vec(&json!({"sets":{"fixture1": digest}, "sigs":{"new-a": signature}}))
+            .unwrap(),
+    )
+    .unwrap();
+    let before = snapshot(&files);
+    let server = server::Server::new(vec![server::reply(
+        "getStickerSet",
+        server::ok(json!({"stickers":[member]})),
+    )]);
+    let log = rt::logging::RunLog::open(&root.0, "remap-completeness", vec![]);
+    assert_eq!(
+        run(&files, &server.telegram(), options(false), &log).unwrap(),
+        0
+    );
+    assert_eq!(server.finish().len(), 1);
+    assert_eq!(snapshot(&files), before);
+    drop(log);
+    root.clean().unwrap();
+}
+
 #[path = "support/test_admission.rs"]
 mod test_admission;

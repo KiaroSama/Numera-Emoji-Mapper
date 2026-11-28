@@ -532,7 +532,21 @@ fn signing_and_publication_require_complete_ci_and_secret_acceptance() {
         );
     }
     let security = include_str!("../../.github/workflows/gitleaks.yml");
-    assert!(security.contains("if: inputs.release_acceptance || github.event_name != 'push'"));
+    let (_, scan) = security.split_once("\n  gitleaks:\n").unwrap();
+    let (header, _) = scan.split_once("\n    steps:\n").unwrap();
+    let mut conditions = header
+        .lines()
+        .filter(|line| line.trim_start().starts_with("if:"));
+    assert_eq!(
+        conditions.next(),
+        Some(
+            "    if: ${{ success() || (github.event_name == 'push' && !inputs.release_acceptance && !cancelled()) }}"
+        ),
+    );
+    assert!(conditions.next().is_none());
+    let (_, concurrency) = security.split_once("\nconcurrency:\n").unwrap();
+    let (concurrency, _) = concurrency.split_once("\n\njobs:").unwrap();
+    assert!(concurrency.lines().any(|line| line == "  group: gitleaks-${{ inputs.release_acceptance && 'release' || 'standalone' }}-${{ github.event_name }}-${{ github.workflow }}-${{ github.event_name == 'push' && !inputs.release_acceptance && github.run_id || github.ref }}"));
     for source in [include_str!("../../.github/workflows/ci.yml"), security] {
         assert!(source.contains("inputs.release_acceptance && 'release' || 'standalone'"));
     }

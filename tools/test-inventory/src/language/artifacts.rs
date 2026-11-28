@@ -290,8 +290,14 @@ pub(super) fn package_scripts(path: &str, value: &serde_json::Value) -> Result<(
         let scripts = scripts
             .as_object()
             .ok_or("Node scripts must be a declarative command map")?;
-        for script in scripts.values() {
+        for (name, script) in scripts {
             let command = script.as_str().ok_or("Node script command must be text")?;
+            if path == "worker/package.json"
+                && name == "test:workerd"
+                && command == "node --test test/workerd-smoke.ts"
+            {
+                continue;
+            }
             let executable = command.split_whitespace().next().unwrap_or("");
             let permitted = if path.starts_with("assets/") {
                 ["playwright", "tsc", "cargo"].contains(&executable)

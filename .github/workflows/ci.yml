@@ -277,7 +277,10 @@ jobs:
 
       # Worker requests are intercepted by the existing Vitest fixtures.
       - name: Unit tests (vitest)
-        run: npx vitest run
+        run: npm test
+
+      - name: Local workerd smoke test
+        run: npm run test:workerd
 
       - name: Dependency advisories and offline packaging
         env:

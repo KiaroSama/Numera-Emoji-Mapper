@@ -210,11 +210,11 @@ export function formatLine(e: LogEntry, atMs: number = Date.now(),
   foldedFields.add("user_name");
   foldedFields.add("no_username");
   if (!directHandles.has("user_id") && /^-?\d+$/.test(String(rawFields.user_id ?? "").trim())) {
-    const rawName = typeof rawFields.user_name === "string"
-      ? truncatePlain(sanitise(rawFields.user_name, env).replace(/[\r\n\t]+/g, " ").trim(), 48)
-      : "";
-    if (rawName) {
-      directHandles.set("user_id", `${rawName} · no @username`);
+    const rawName = typeof rawFields.user_name === "string" ? sanitise(rawFields.user_name, env) : "";
+    const normalized = rawName.replace(/[\r\n\t]+/g, " ").trim();
+    const displayName = truncatePlain(sanitise(normalized, env), 48);
+    if (displayName) {
+      directHandles.set("user_id", `${displayName} · no @username`);
     } else if (rawFields.no_username === true) {
       directHandles.set("user_id", "no @username");
     }

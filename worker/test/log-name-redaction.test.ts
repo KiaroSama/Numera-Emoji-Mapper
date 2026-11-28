@@ -144,4 +144,35 @@ describe.each(["general", "coin"] as const)("%s webhook log sinks", bot => {
       expect(output.includes("Fixture")).toBe(false);
     }
   });
+
+  it("redacts a credential rejoined by normalization before clipping", async () => {
+    const prefix = "Visible name before secret: ";
+    const outputs = await webhook(bot, { ...ENV, PUBLISH_SECRET: "Fixture part with a long suffix" }, {
+      first_name: `${prefix}Fixture\t\npart with a long suffix`,
+    });
+    for (const output of outputs) {
+      expect(output).toContain(`(${prefix}[REDACTED] · no @username)`);
+      expect(output).not.toContain("Fixture part");
+    }
+  });
+
+  it("redacts a credential spanning a whitespace-only name part", async () => {
+    const outputs = await webhook(bot, { ...ENV, PUBLISH_SECRET: "\t FixtureCredential" }, {
+      first_name: "\t", last_name: "FixtureCredential",
+    });
+    for (const output of outputs) {
+      expect(output).toContain("([REDACTED] · no @username)");
+      expect(output).not.toContain("FixtureCredential");
+    }
+  });
+
+  it("masks the longest configured literal when secrets share a prefix", async () => {
+    const outputs = await webhook(bot, {
+      ...ENV, GENERAL_BOT_TOKEN: "FixturePrefix", PUBLISH_SECRET: "FixturePrefixExtendedSecret",
+    }, { first_name: "FixturePrefixExtendedSecret" });
+    for (const output of outputs) {
+      expect(output).toContain("([REDACTED] · no @username)");
+      expect(output).not.toContain("ExtendedSecret");
+    }
+  });
 });

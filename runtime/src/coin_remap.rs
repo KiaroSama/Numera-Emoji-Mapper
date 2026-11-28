@@ -15,18 +15,20 @@ pub struct Files {
     pub base: String,
 }
 
-fn durable_path_identity(path: &Path) -> Result<PathBuf, String> {
+fn durable_path(path: &Path) -> Result<PathBuf, String> {
     crate::coin_manifest::output_path(path)?;
-    let resolved = crate::tooling_environment::canonical_existing_prefix(path)
-        .map_err(|_| "cannot resolve remap durable path")?;
+    crate::tooling_environment::canonical_existing_prefix(path)
+        .map_err(|_| "cannot resolve remap durable path".into())
+}
+
+fn durable_path_key(path: PathBuf) -> Result<PathBuf, String> {
     #[cfg(windows)]
-    let resolved = PathBuf::from(
-        resolved
-            .to_str()
+    let path = PathBuf::from(
+        path.to_str()
             .ok_or("remap durable path is not UTF-8")?
             .to_lowercase(),
     );
-    Ok(resolved)
+    Ok(path)
 }
 
 #[derive(Clone, Copy)]
@@ -48,7 +50,7 @@ impl DurableRole {
 }
 
 fn distinct_durable_paths(root: &Path, paths: &[(DurableRole, &Path)]) -> Result<(), String> {
-    let locks = durable_path_identity(&root.join(".locks"))?;
+    let locks = durable_path(&root.join(".locks"))?;
     let mut protected = std::collections::BTreeSet::new();
     match std::fs::read_dir(&locks) {
         Ok(entries) => {
@@ -70,18 +72,20 @@ fn distinct_durable_paths(root: &Path, paths: &[(DurableRole, &Path)]) -> Result
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(_) => return Err("cannot inspect remap lock storage".into()),
     }
+    let lock_key = durable_path_key(locks)?;
     let mut destinations = std::collections::BTreeSet::new();
     let mut identities = std::collections::BTreeMap::<_, Vec<DurableRole>>::new();
     for &(role, path) in paths {
-        let resolved = durable_path_identity(path)?;
+        let resolved = durable_path(path)?;
         let identity = crate::locks::existing_file_identity(&resolved)
             .map_err(|_| "cannot identify remap durable file")?;
-        if resolved.starts_with(&locks)
+        let key = durable_path_key(resolved)?;
+        if key.starts_with(&lock_key)
             || identity.is_some_and(|identity| protected.contains(&identity))
         {
             return Err("remap durable paths must not use lock storage".into());
         }
-        if !destinations.insert(resolved) {
+        if !destinations.insert(key) {
             return Err("remap durable paths and backup must be distinct".into());
         }
         if let Some(identity) = identity {
@@ -346,10 +350,21 @@ fn run_with_effects(
             local.failed_images
         ),
     );
+    options.failed_images = stats.retained_errors + local.failed_images;
+    let failure_counts = format!(
+        "local_failed={} remote_failed={} failed_images={}",
+        local.failed_images, stats.retained_errors, options.failed_images
+    );
     let sigs = cache["sigs"]
         .as_object()
         .ok_or("invalid remap signatures")?;
     if local.tickers.is_empty() || sigs.is_empty() {
+        let summary = format!(
+            "remap matched=0 far=0 ambiguous=0 apply={} exit=4 {failure_counts}; no usable local or live images",
+            options.apply
+        );
+        log.event("INFO", "coins", &summary);
+        println!("{summary}");
         return Ok(4);
     }
     let cids = sigs.keys().cloned().collect::<Vec<_>>();
@@ -368,18 +383,16 @@ fn run_with_effects(
     let nearest = nearest(&local.signatures, &live)?;
     let matches = crate::coin_remap_policy::matches(&local.tickers, &cids, nearest)?;
     options.incomplete_sets = incomplete.len();
-    options.failed_images = stats.retained_errors + local.failed_images;
     let decision = crate::coin_remap_policy::decide(&matches, options)?;
     log.event(
         "INFO",
         "coins",
         &format!(
-            "remap_matched={} omitted_far={} ambiguous={} incomplete={} failed_images={}",
+            "remap_matched={} omitted_far={} ambiguous={} incomplete={} {failure_counts}",
             decision.mapping.len(),
             decision.far.len(),
             decision.ambiguous.len(),
-            incomplete.len(),
-            options.failed_images
+            incomplete.len()
         ),
     );
     persist_with_lease(
@@ -390,13 +403,18 @@ fn run_with_effects(
         acquire,
     )?;
     println!(
-        "remap matched={} far={} ambiguous={} apply={} exit={}",
+        "remap matched={} far={} ambiguous={} apply={} exit={} {failure_counts}",
         decision.mapping.len(),
         decision.far.len(),
         decision.ambiguous.len(),
         options.apply,
         decision.code
     );
+    if decision.code == 3 && decision.destination == Some("candidate") {
+        let guidance = "Review the --candidates file and repair failed inputs before reapplying.";
+        log.event("INFO", "coins", guidance);
+        println!("{guidance}");
+    }
     Ok(decision.code)
 }
 
