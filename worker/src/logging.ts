@@ -6,7 +6,7 @@
  * caught and reported as a redacted console line so webhooks still return 2xx.
  */
 
-import { errText, redact as sanitise, redactDisplayName } from "./redact";
+import { errText, redact as sanitise, redactDisplayName, redactHandle } from "./redact";
 import { escapeHtml, Telegram } from "./telegram";
 import type { BotName, Env } from "./types";
 
@@ -139,11 +139,14 @@ function truncatePlain(value: string, maxChars: number): string {
   return `${clampText(value, maxChars)}…`;
 }
 
-function normalizeTelegramHandle(value: unknown): string | null {
+function normalizeTelegramHandle(value: unknown, env?: Partial<Env>): { key: string; text: string } | null {
   if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  const bare = trimmed.startsWith("@") ? trimmed.slice(1) : trimmed;
-  return TELEGRAM_HANDLE_RE.test(bare) ? `@${bare}` : null;
+  const raw = value.trimStart();
+  const trimmed = raw.trimEnd();
+  const at = trimmed.startsWith("@") ? 1 : 0;
+  const bare = trimmed.slice(at);
+  if (!TELEGRAM_HANDLE_RE.test(bare)) return null;
+  return { key: `@${bare.toLowerCase()}`, text: redactHandle(value, bare, value.length - raw.length + at, env) };
 }
 
 export function redact(s: string, env?: Partial<Env>): string {
@@ -193,15 +196,16 @@ export function formatLine(e: LogEntry, atMs: number = Date.now(),
   const rawFields: Record<string, unknown> = { ...(e.fields ?? {}) };
   if (e.detail && rawFields.detail === undefined) rawFields.detail = e.detail;
 
-  const knownHandles = new Map<string, string>();
-  const directHandles = new Map<string, string>();
+  type Annotation = { key: string; text: string };
+  const knownHandles = new Map<string, Annotation>();
+  const directHandles = new Map<string, Annotation>();
   const foldedFields = new Set<string>();
   for (const [idField, ...companions] of HANDLE_FIELDS) {
     const id = String(rawFields[idField] ?? "").trim();
     if (!/^-?\d+$/.test(id)) continue;
     for (const field of companions) {
       foldedFields.add(field);
-      const handle = normalizeTelegramHandle(rawFields[field]);
+      const handle = normalizeTelegramHandle(rawFields[field], env);
       if (!handle) continue;
       if (!knownHandles.has(id)) knownHandles.set(id, handle);
       if (!directHandles.has(idField)) directHandles.set(idField, handle);
@@ -213,10 +217,9 @@ export function formatLine(e: LogEntry, atMs: number = Date.now(),
     const displayName = typeof rawFields.user_name === "string"
       ? truncatePlain(redactDisplayName(rawFields.user_name, env), 48)
       : "";
-    if (displayName) {
-      directHandles.set("user_id", `${displayName} · no @username`);
-    } else if (rawFields.no_username === true) {
-      directHandles.set("user_id", "no @username");
+    if (displayName || rawFields.no_username === true) {
+      const text = sanitise(displayName ? `${displayName} · no @username` : "no @username", env);
+      directHandles.set("user_id", { key: text.toLowerCase(), text });
     }
   }
 
@@ -236,12 +239,12 @@ export function formatLine(e: LogEntry, atMs: number = Date.now(),
     if (!NON_ID_FIELD_RE.test(key)) {
       const id = raw.trim();
       const direct = directHandles.get(key) ?? knownHandles.get(id);
-      if (direct) handles.set(direct.toLowerCase(), direct);
+      if (direct) handles.set(direct.key, direct.text);
       else if (typeof value === "string") {
         for (const token of raw.matchAll(/-?\d+/g)) {
           const handle = knownHandles.get(token[0]);
-          if (handle && !handles.has(handle.toLowerCase())) {
-            handles.set(handle.toLowerCase(), handle);
+          if (handle && !handles.has(handle.key)) {
+            handles.set(handle.key, handle.text);
           }
         }
       }
@@ -256,7 +259,7 @@ export function formatLine(e: LogEntry, atMs: number = Date.now(),
     const escapedKey = escapeHtml(key);
     const prefix = `${escapedKey}: <code>`;
     const suffix = "</code>"
-      + handles.map((h) => ` (${escapeHtml(sanitise(h, env))})`).join("");
+      + handles.map((h) => ` (${escapeHtml(h)})`).join("");
     const candidate = `${prefix}${escapeHtml(rendered)}${suffix}`;
     if (used + 1 + candidate.length + tailBudget <= MAX_MESSAGE_CHARS) {
       lines.push(candidate);
@@ -320,7 +323,7 @@ async function writeToChannel(env: Env, e: LogEntry, atMs: number): Promise<void
   rate.sentInWindow += 1;
   const carried = rate.suppressed;
   rate.suppressed = 0;
-  const tg = new Telegram(token, env.TELEGRAM_API_BASE, undefined, env);
+  const tg = Telegram.forWorker(token, env);
   await tg.sendMessage(chat, formatLine(e, atMs, carried, env), {
     parse_mode: "HTML",
     disable_web_page_preview: true,
@@ -337,7 +340,7 @@ export async function sendLogChannelDirect(env: Env, e: LogEntry): Promise<numbe
   if (!chat) throw new Error("LOG_CHAT_ID not configured");
   const token = e.bot === "general" ? env.GENERAL_BOT_TOKEN : env.COIN_BOT_TOKEN;
   if (!token) throw new Error(`${e.bot} bot not configured`);
-  const tg = new Telegram(token, env.TELEGRAM_API_BASE, undefined, env);
+  const tg = Telegram.forWorker(token, env);
   const sent = await tg.sendMessage(chat, formatLine(e, Date.now(), 0, env), {
     parse_mode: "HTML",
     disable_web_page_preview: true,

@@ -2,7 +2,7 @@
 name = "numera-emoji-runtime"
 version = "3.5.0"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.100.1"
 default-run = "numera-emoji"
 license = "GPL-3.0-or-later"
 

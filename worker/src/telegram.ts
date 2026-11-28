@@ -38,7 +38,12 @@ export class Telegram {
   constructor(private readonly token: string,
               private readonly apiBase = DEFAULT_API,
               private readonly timeoutMs = DEFAULT_TIMEOUT_MS,
-              private readonly redactionEnv?: Partial<Env>) {}
+              private readonly redactionEnv?: Partial<Env>,
+              private readonly fetchImpl?: typeof fetch) {}
+
+  static forWorker(token: string, env: Env, fetchImpl?: typeof fetch): Telegram {
+    return new Telegram(token, env.TELEGRAM_API_BASE, undefined, env, fetchImpl);
+  }
 
   /**
    * POST one Bot API method.
@@ -58,7 +63,8 @@ export class Telegram {
       if (this.timeoutMs > 0 && typeof AbortSignal !== "undefined" && typeof AbortSignal?.timeout === "function") {
         signal = AbortSignal.timeout(this.timeoutMs);
       }
-      res = await fetch(`${this.apiBase}/bot${this.token}/${method}`, {
+      const request = this.fetchImpl ?? fetch;
+      res = await request(`${this.apiBase}/bot${this.token}/${method}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
