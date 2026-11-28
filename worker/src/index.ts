@@ -69,7 +69,7 @@ async function onWebhook(request: Request, env: Env, ctx: ExecutionContext,
     return new Response("bad request", { status: 400 });
   }
 
-  const tg = new Telegram(token, env.TELEGRAM_API_BASE, undefined, env);
+  const tg = Telegram.forWorker(token, env);
   const admins = parseAdmins(env.ADMIN_USER_IDS);
   try {
     const res = await handleUpdateDetailed(
@@ -133,7 +133,7 @@ async function onPublish(request: Request, env: Env,
     return Response.json({ ok: false, error: "PACK_LINKS_CHAT_ID not set" }, { status: 500 });
   }
 
-  const tg = new Telegram(token, env.TELEGRAM_API_BASE, undefined, env);
+  const tg = Telegram.forWorker(token, env);
   try {
     const messageIds = await announce(tg, chat, body);
     const packNames = body.packs.map((p) => p.name).join(", ");

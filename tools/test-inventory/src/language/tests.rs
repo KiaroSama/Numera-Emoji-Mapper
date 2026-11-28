@@ -380,7 +380,7 @@ fn declarative_node_and_ci_configuration_cannot_launch_old_project_scripts() {
         b"name: CI\njobs:\n  check:\n    steps:\n      - run: |\n          python3 oracle.txt\n",
     );
     assert!(tree.rule("configuration-launcher"));
-    tree.put(".github/workflows/ci.yml",b"name: CI\njobs:\n  check:\n    steps:\n      - shell: pwsh\n        run: |\n          rustup default 1.100.0\n      - shell: bash\n        run: cargo test --locked\n");
+    tree.put(".github/workflows/ci.yml",b"name: CI\njobs:\n  check:\n    steps:\n      - shell: pwsh\n        run: |\n          rustup default 1.100.1\n      - shell: bash\n        run: cargo test --locked\n");
     assert!(tree.run().findings.is_empty());
 }
 #[test]

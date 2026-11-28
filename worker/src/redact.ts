@@ -98,6 +98,18 @@ export function redact(text: string, env?: Partial<Env>): string {
   return maskSpans(source, sensitiveSpans(source, secretsOf(env)));
 }
 
+/** Mask the visible handle using matches in both the raw and rendered spellings. */
+export function redactHandle(raw: string, bare: string, bareStart: number, env?: Partial<Env>): string {
+  const secrets = secretsOf(env);
+  const spans = sensitiveSpans(raw, secrets).map(({ start, end }) => ({
+    start: Math.max(0, start - bareStart), end: Math.min(bare.length, end - bareStart),
+  }));
+  for (const { start, end } of sensitiveSpans(`@${bare}`, secrets)) {
+    spans.push({ start: Math.max(0, start - 1), end: end - 1 });
+  }
+  return `@${maskSpans(bare, spans.filter(({ start, end }) => start < end))}`;
+}
+
 /** Match raw and whitespace-folded names before masking, trimming or clipping either view. */
 export function redactDisplayName(text: string, env?: Partial<Env>): string {
   const source = String(text ?? "");

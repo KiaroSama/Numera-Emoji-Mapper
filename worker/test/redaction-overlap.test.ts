@@ -1,6 +1,7 @@
 /** Every sensitive span must be masked before another match or presentation transform can destroy it. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
+import { formatLine } from "../src/logging";
 import { redact } from "../src/redact";
 import type { Env } from "../src/types";
 
@@ -62,6 +63,31 @@ describe("mask the union of original sensitive spans", () => {
     ("is independent of binding order for $first and $second", ({ first, second }) => {
       expect(redact("FixtureAlphaBetaSuffix", { [first]: "FixtureAlphaBeta", [second]: "AlphaBetaSuffix" })).toBe(MASK);
     });
+});
+
+describe("username and reused handle redaction", () => {
+  it.each([" \tFixturePrefixSuffix\r\n", " \t@FixturePrefixSuffix\r\n"])(
+    "masks raw and rendered overlaps before reusing %j", username => {
+      const rawPrefix = `${username.slice(0, username.indexOf("Fixture"))}FixturePrefix`;
+      const output = formatLine({
+        bot: "general", level: "WARNING", event: "access.denied",
+        fields: { user_id: 99, chat_id: 99, username, user_name: "Unused display name" },
+      }, Date.UTC(2026, 10, 28), 0, {
+        PUBLISH_SECRET: rawPrefix, GENERAL_WEBHOOK_SECRET: "PrefixSuffix",
+      });
+      expect(output).toContain(`user_id: <code>99</code> (@${MASK})`);
+      expect(output).toContain(`chat_id: <code>99</code> (@${MASK})`);
+      expect(output).not.toContain("Unused display name");
+    },
+  );
+
+  it("recognizes a credential containing the rendered @ on a bare handle", () => {
+    const output = formatLine({
+      bot: "general", level: "WARNING", event: "access.denied",
+      fields: { user_id: 99, username: "FixtureHandle" },
+    }, Date.UTC(2026, 10, 28), 0, { PUBLISH_SECRET: "@FixtureHandle" });
+    expect(output).toContain(`user_id: <code>99</code> (@${MASK})`);
+  });
 });
 
 let clock = Date.UTC(2026, 10, 28);
