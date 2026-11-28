@@ -110,7 +110,7 @@ function userFields(msg: TgMessage): Record<string, unknown> {
     } else {
       // Preserve complete raw name parts until the logger redacts configured secrets.
       const displayName = [msg.from.first_name, msg.from.last_name]
-        .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
+        .filter((part): part is string => typeof part === "string")
         .join(" ");
       if (displayName) fields.user_name = displayName;
       fields.no_username = true;

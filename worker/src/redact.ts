@@ -59,7 +59,8 @@ export function redact(text: string, env?: Partial<Env>): string {
   let out = String(text ?? "")
     .replace(BOT_URL, `/bot${MASK}`)
     .replace(BARE_TOKEN, MASK);
-  for (const secret of secretsOf(env)) {
+  // Mask longer values first so a shared prefix cannot expose the rest.
+  for (const secret of secretsOf(env).sort((a, b) => b.length - a.length)) {
     out = out.split(secret).join(MASK);
   }
   return out;

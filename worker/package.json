@@ -7,6 +7,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:workerd": "node --test test/workerd-smoke.ts",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
   },
