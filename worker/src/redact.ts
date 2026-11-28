@@ -7,16 +7,16 @@
  * catch, into the HTTP 502 body AND into every log sink -- so a caller holding
  * only the publish bearer could be handed the bot token instead.
  *
- * Two independent passes, because either alone leaves a hole:
+ * Two independent match sources, because either alone leaves a hole:
  *
  * - the URL shape catches a token this Worker never had in `env` (a different
  *   bot, a stale deployment, a token embedded in an upstream description);
  * - the configured literals catch a secret that appears without the `/bot…/`
  *   shape around it, such as a webhook secret quoted back in an error.
  *
- * Ordering matters: the shape pass runs first so a configured token inside a
- * URL is replaced once, as part of the URL, rather than leaving `/bot[REDACTED]/`
- * assembled from two rules.
+ * Match every source against the original input, then mask overlapping spans
+ * together. Replacing one match before finding another can expose a credential
+ * fragment even when the longest configured value is processed first.
  */
 
 import type { Env } from "./types";
@@ -54,16 +54,79 @@ export function secretsOf(env: Partial<Env> | undefined): string[] {
     .filter((v): v is string => typeof v === "string" && v.length >= 8);
 }
 
-/** Redact a string. Safe on anything; never throws. */
-export function redact(text: string, env?: Partial<Env>): string {
-  let out = String(text ?? "")
-    .replace(BOT_URL, `/bot${MASK}`)
-    .replace(BARE_TOKEN, MASK);
-  // Mask longer values first so a shared prefix cannot expose the rest.
-  for (const secret of secretsOf(env).sort((a, b) => b.length - a.length)) {
-    out = out.split(secret).join(MASK);
+type Span = { start: number; end: number };
+
+function sensitiveSpans(text: string, secrets: readonly string[]): Span[] {
+  const spans: Span[] = [];
+  for (const [pattern, prefix] of [[BOT_URL, 4], [BARE_TOKEN, 0]] as const) {
+    const matcher = new RegExp(pattern);
+    for (let match = matcher.exec(text); match; match = matcher.exec(text)) {
+      // Preserve the public URL prefix unless a configured literal also covers it.
+      spans.push({ start: match.index + prefix, end: match.index + match[0].length });
+      // A greedy token suffix can contain the numeric prefix of another token.
+      matcher.lastIndex = match.index + 1;
+    }
   }
-  return out;
+  for (const secret of new Set(secrets)) {
+    for (let start = text.indexOf(secret); start !== -1; start = text.indexOf(secret, start + 1)) {
+      spans.push({ start, end: start + secret.length });
+    }
+  }
+  return spans;
+}
+
+function maskSpans(text: string, spans: Span[]): string {
+  const merged: Span[] = [];
+  for (const span of spans.sort((a, b) => a.start - b.start || a.end - b.end)) {
+    const previous = merged.at(-1);
+    if (previous && span.start < previous.end) previous.end = Math.max(previous.end, span.end);
+    else merged.push({ ...span });
+  }
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const span of merged) {
+    parts.push(text.slice(cursor, span.start), MASK);
+    cursor = span.end;
+  }
+  parts.push(text.slice(cursor));
+  return parts.join("");
+}
+
+/** Redact all original credential matches, including overlapping occurrences. */
+export function redact(text: string, env?: Partial<Env>): string {
+  const source = String(text ?? "");
+  return maskSpans(source, sensitiveSpans(source, secretsOf(env)));
+}
+
+/** Match raw and whitespace-folded names before masking, trimming or clipping either view. */
+export function redactDisplayName(text: string, env?: Partial<Env>): string {
+  const source = String(text ?? "");
+  const secrets = secretsOf(env);
+  const spans = sensitiveSpans(source, secrets);
+  const offsets: Array<{ after: number; removed: number }> = [];
+  let removed = 0;
+  const normalized = source.replace(/[\r\n\t]+/g, (match: string, start: number) => {
+    const after = start - removed + 1;
+    removed += match.length - 1;
+    if (match.length > 1) offsets.push({ after, removed });
+    return " ";
+  });
+  const sourceOffset = (position: number): number => {
+    let low = 0;
+    let high = offsets.length;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (offsets[middle].after <= position) low = middle + 1;
+      else high = middle;
+    }
+    return position + (low > 0 ? offsets[low - 1].removed : 0);
+  };
+  if (normalized !== source) {
+    for (const span of sensitiveSpans(normalized, secrets)) {
+      spans.push({ start: sourceOffset(span.start), end: sourceOffset(span.end) });
+    }
+  }
+  return maskSpans(source, spans).replace(/[\r\n\t]+/g, " ").trim();
 }
 
 /**
