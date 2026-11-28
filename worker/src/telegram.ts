@@ -8,6 +8,7 @@
  */
 
 import { redact } from "./redact";
+import type { Env } from "./types";
 
 const DEFAULT_API = "https://api.telegram.org";
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -36,7 +37,8 @@ export class BotApiError extends Error {
 export class Telegram {
   constructor(private readonly token: string,
               private readonly apiBase = DEFAULT_API,
-              private readonly timeoutMs = DEFAULT_TIMEOUT_MS) {}
+              private readonly timeoutMs = DEFAULT_TIMEOUT_MS,
+              private readonly redactionEnv?: Partial<Env>) {}
 
   /**
    * POST one Bot API method.
@@ -70,7 +72,7 @@ export class Telegram {
       // The request URL carries the token. Drop the raw cause and redact the message.
       const failure = signal?.aborted ? signal.reason : err;
       throw new BotApiError(method, `transport failure: ${redact(String(
-        failure instanceof Error ? failure.message : failure))}`, 0);
+        failure instanceof Error ? failure.message : failure), this.redactionEnv)}`, 0);
     }
     if (!isRecord(body) || typeof body.ok !== "boolean"
         || (body.ok && !("result" in body))) {
@@ -82,7 +84,7 @@ export class Telegram {
       const description = typeof body.description === "string" ? body.description : `HTTP ${res.status}`;
       const code = typeof body.error_code === "number" && Number.isSafeInteger(body.error_code)
         ? body.error_code : res.status;
-      throw new BotApiError(method, redact(description), code);
+      throw new BotApiError(method, redact(description, this.redactionEnv), code);
     }
     return body.result as T;
   }

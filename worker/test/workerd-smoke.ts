@@ -13,9 +13,21 @@ const fromWrangler = createRequire(require.resolve("wrangler/package.json"));
 const { Miniflare, convertV4MiniflareOptions } = fromWrangler("miniflare");
 const { build } = fromWrangler("esbuild");
 const workerDir = dirname(dirname(fileURLToPath(import.meta.url)));
-const token = { general: "fixture-general-bot", coin: "fixture-coin-bot" };
-const webhook = { general: "fixture-general-hook", coin: "fixture-coin-hook" };
-const publish = "Fixture part with a long suffix";
+const baseToken = { general: "fixture-general-bot", coin: "fixture-coin-bot" };
+const baseWebhook = { general: "fixture-general-hook", coin: "fixture-coin-hook" };
+const basePublish = "Fixture part with a long suffix";
+const syntheticToken = "123456789:SYNTHETIC" + "x".repeat(24);
+const overlapTokens = { general: "FixturePrefix:123456789", coin: syntheticToken };
+const fixtures = [
+  { name: "production Worker runs in local workerd with real D1 and loopback Telegram", token: baseToken,
+    webhook: baseWebhook, publish: basePublish, profile: "Fixture\t\npart with a long suffix", publishErrors: false },
+  { name: "production Worker masks overlapping raw name credentials in local workerd", token: overlapTokens,
+    webhook: baseWebhook, publish: basePublish, profile: `FixturePrefix:${syntheticToken}`, publishErrors: false },
+  { name: "production Worker masks raw and folded name overlaps in local workerd", token: baseToken,
+    webhook: { ...baseWebhook, general: "AlphaBetaSuffix" }, publish: "Fixture AlphaBeta", profile: "Fixture\t\nAlphaBetaSuffix", publishErrors: false },
+  { name: "production Worker preserves full redaction context on publish errors in local workerd", token: overlapTokens,
+    webhook: baseWebhook, publish: basePublish, profile: "Fixture\t\npart with a long suffix", publishErrors: true },
+];
 const reviewPrefix = "Visible name before secret: ";
 const logChat = "-100900";
 const linksChat = "-100901";
@@ -47,7 +59,8 @@ async function migrate(db: Awaited<ReturnType<InstanceType<typeof Miniflare>["ge
   }
 }
 
-test("production Worker runs in local workerd with real D1 and loopback Telegram", { timeout: 20_000 }, async () => {
+for (const fixture of fixtures) test(fixture.name, { timeout: 20_000 }, async () => {
+  const { token, webhook, publish, profile } = fixture;
   const scratchRoot = await realpath(join(workerDir, ".."));
   const cacheDir = join(scratchRoot, ".cache");
   await mkdir(cacheDir, { recursive: true });
@@ -57,6 +70,7 @@ test("production Worker runs in local workerd with real D1 and loopback Telegram
   const sends: Send[] = [];
   const paths = new Set(Object.values(token).map(value => `/bot${value}/sendMessage`));
   const rejected: string[] = [];
+  let expectedPublishFailure = false;
   const server = createServer(async (request, response) => {
     try {
       assert.equal(request.method, "POST");
@@ -70,6 +84,12 @@ test("production Worker runs in local workerd with real D1 and loopback Telegram
       const { chat_id, text, parse_mode } = JSON.parse(body);
       assert.equal(typeof text, "string");
       assert.ok(["99", logChat, linksChat].includes(String(chat_id)));
+      if (expectedPublishFailure && String(chat_id) === linksChat) {
+        expectedPublishFailure = false;
+        response.writeHead(400, { "content-type": "application/json" });
+        response.end(JSON.stringify({ ok: false, error_code: 400, description: `FixturePrefix:${syntheticToken}` }));
+        return;
+      }
       const message_id = sends.length + 1;
       sends.push({ path: request.url!, chat_id, message_id, text, parse_mode });
       response.writeHead(200, { "content-type": "application/json" });
@@ -153,7 +173,7 @@ test("production Worker runs in local workerd with real D1 and loopback Telegram
       const start = sends.length;
       const reply = await post(`/tg/${bot}`, { "X-Telegram-Bot-Api-Secret-Token": webhook[bot] }, {
         update_id: start, message: {
-          message_id: 99, from: { id: 99, first_name: `${reviewPrefix}Fixture\t\npart with a long suffix` },
+          message_id: 99, from: { id: 99, first_name: `${reviewPrefix}${profile}` },
           chat: { id: 99, type: "private" }, text: "This message is not log metadata",
         },
       });
@@ -171,6 +191,29 @@ test("production Worker runs in local workerd with real D1 and loopback Telegram
     }
     assert.deepEqual(rejected, []);
     assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM logs").first()).count, 1);
+    if (fixture.publishErrors) {
+      for (const bot of ["general", "coin"] as const) {
+        const start = sends.length;
+        const logStart = logs.length;
+        expectedPublishFailure = true;
+        const failed = await post("/publish", bearer, { bot, packs: [{ name: "fixture_by_bot" }] });
+        assert.equal(failed.status, 502);
+        assert.equal(expectedPublishFailure, false);
+        const failure = await failed.json() as { ok: boolean; error: string };
+        assert.equal(failure.ok, false);
+        const row = await until(() => db.prepare("SELECT detail FROM logs WHERE level = 'ERROR' AND bot = ?1 ORDER BY id DESC LIMIT 1").bind(bot).first(), "the D1 publish failure row");
+        const channel = await until(() => sends.slice(start).find(call => String(call.chat_id) === logChat), "the publish failure log send");
+        const consoleLine = await until(() => logs.slice(logStart).find(message => message.includes("sendMessage failed")), "the publish failure console line");
+        for (const output of [failure.error, row.detail, channel.text, consoleLine]) {
+          assert.equal(typeof output, "string");
+          assert.ok(output.includes("[REDACTED]"));
+          assert.ok(!output.includes("FixturePrefix"));
+          assert.ok(!output.includes("SYNTHETIC"));
+        }
+      }
+      assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM logs").first()).count, 3);
+      assert.deepEqual(rejected, []);
+    }
   } finally {
     try {
       await mf?.dispose();

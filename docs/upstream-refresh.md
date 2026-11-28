@@ -19,6 +19,7 @@ npm lockfiles; this review does not certify a build or test result.
 | tempfile | 3.27.0 | [Published crate](https://crates.io/crates/tempfile/3.27.0) |
 | Cloudflare Workers types | 5.20261128.1 | [npm package](https://www.npmjs.com/package/@cloudflare/workers-types) |
 | Wrangler | 4.169.0 | [npm package](https://www.npmjs.com/package/wrangler) |
+| sharp (Miniflare development override) | 0.35.6 | [Official patch release](https://github.com/lovell/sharp/releases/tag/v0.35.6) |
 | TypeScript / Vitest | 7.0.2 / 5.1.2 | [Worker manifest](../worker/package.json) |
 | Gitleaks | 8.30.1 | [Latest official release](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1) |
 | Playwright test | 1.65.1 | [Official release notes](https://github.com/microsoft/playwright/blob/v1.65.1/docs/src/release-notes-js.md) |
@@ -55,6 +56,18 @@ updates adopt those versions without changing other package versions, native
 feature selections or the Worker's compatibility date. Rust 1.100.1 and the six
 used GitHub Action release lines remain current. Weekly Dependabot already
 covers every manifest and Actions; no duplicate updater is needed.
+
+The post-merge recheck at November 28, 20:25:09 UTC found all 39 direct packages
+current. The existing Miniflare `sharp` override had one newer stable patch,
+0.35.6, published at 19:00:11 UTC after the owner's preceding commit. This
+update adopts it together with its matching `@img/sharp-*` packages and
+libvips 1.3.5 platform bundles. The lock delta is confined to that dependency
+closure; recorded package licenses, the Worker compatibility date and the
+application's native codec dependencies are unchanged. Upstream fixes include
+memory/resource handling and image-metadata correctness. Locked installation,
+the complete Worker suite, typechecking, actual local workerd smoke and offline
+packaging remain the acceptance gates. The pinned Rust compiler and all six
+used GitHub Action release lines also remain current in this recheck.
 
 Zip 9.9.0 adds optional `jiff` 1.x support; that feature is not enabled here.
 Its Rust 1.89 minimum is below the pinned compiler, and the retained compression
