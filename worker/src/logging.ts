@@ -6,7 +6,7 @@
  * caught and reported as a redacted console line so webhooks still return 2xx.
  */
 
-import { errText, redact as sanitise } from "./redact";
+import { errText, redact as sanitise, redactDisplayName } from "./redact";
 import { escapeHtml, Telegram } from "./telegram";
 import type { BotName, Env } from "./types";
 
@@ -210,9 +210,9 @@ export function formatLine(e: LogEntry, atMs: number = Date.now(),
   foldedFields.add("user_name");
   foldedFields.add("no_username");
   if (!directHandles.has("user_id") && /^-?\d+$/.test(String(rawFields.user_id ?? "").trim())) {
-    const rawName = typeof rawFields.user_name === "string" ? sanitise(rawFields.user_name, env) : "";
-    const normalized = rawName.replace(/[\r\n\t]+/g, " ").trim();
-    const displayName = truncatePlain(sanitise(normalized, env), 48);
+    const displayName = typeof rawFields.user_name === "string"
+      ? truncatePlain(redactDisplayName(rawFields.user_name, env), 48)
+      : "";
     if (displayName) {
       directHandles.set("user_id", `${displayName} · no @username`);
     } else if (rawFields.no_username === true) {
@@ -320,7 +320,7 @@ async function writeToChannel(env: Env, e: LogEntry, atMs: number): Promise<void
   rate.sentInWindow += 1;
   const carried = rate.suppressed;
   rate.suppressed = 0;
-  const tg = new Telegram(token, env.TELEGRAM_API_BASE);
+  const tg = new Telegram(token, env.TELEGRAM_API_BASE, undefined, env);
   await tg.sendMessage(chat, formatLine(e, atMs, carried, env), {
     parse_mode: "HTML",
     disable_web_page_preview: true,
@@ -337,7 +337,7 @@ export async function sendLogChannelDirect(env: Env, e: LogEntry): Promise<numbe
   if (!chat) throw new Error("LOG_CHAT_ID not configured");
   const token = e.bot === "general" ? env.GENERAL_BOT_TOKEN : env.COIN_BOT_TOKEN;
   if (!token) throw new Error(`${e.bot} bot not configured`);
-  const tg = new Telegram(token, env.TELEGRAM_API_BASE);
+  const tg = new Telegram(token, env.TELEGRAM_API_BASE, undefined, env);
   const sent = await tg.sendMessage(chat, formatLine(e, Date.now(), 0, env), {
     parse_mode: "HTML",
     disable_web_page_preview: true,
