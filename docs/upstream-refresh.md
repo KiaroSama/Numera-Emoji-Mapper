@@ -1,7 +1,7 @@
 # Upstream refresh for the Rust migration
 
-Reviewed November 17, 2026; direct dependencies refreshed November 27, 2026;
-compiler and direct-package versions rechecked November 28, 2026.
+Reviewed November 17, 2026; direct dependencies refreshed November 27–29, 2026;
+compiler and direct-package versions rechecked November 29, 2026.
 Versions below are pinned in the committed Cargo or
 npm lockfiles; this review does not certify a build or test result.
 
@@ -17,7 +17,7 @@ npm lockfiles; this review does not certify a build or test result.
 | find-msvc-tools | 0.1.16 | [Published crate](https://crates.io/crates/find-msvc-tools/0.1.16) |
 | ctor (test admission only) | 1.0.14 | [Published crate](https://crates.io/crates/ctor/1.0.14) |
 | tempfile | 3.27.0 | [Published crate](https://crates.io/crates/tempfile/3.27.0) |
-| Cloudflare Workers types | 5.20261128.1 | [npm package](https://www.npmjs.com/package/@cloudflare/workers-types) |
+| Cloudflare Workers types | 5.20261129.1 | [npm package](https://www.npmjs.com/package/@cloudflare/workers-types) |
 | Wrangler | 4.169.0 | [npm package](https://www.npmjs.com/package/wrangler) |
 | sharp (Miniflare development override) | 0.35.6 | [Official patch release](https://github.com/lovell/sharp/releases/tag/v0.35.6) |
 | TypeScript / Vitest | 7.0.2 / 5.1.2 | [Worker manifest](../worker/package.json) |
@@ -68,6 +68,20 @@ memory/resource handling and image-metadata correctness. Locked installation,
 the complete Worker suite, typechecking, actual local workerd smoke and offline
 packaging remain the acceptance gates. The pinned Rust compiler and all six
 used GitHub Action release lines also remain current in this recheck.
+
+The November 29 snapshot at 07:02:16 UTC checked the same 39 distinct direct
+packages and the existing `sharp` override. Only Workers types had a newer
+stable release, 5.20261129.1, published at 01:19:49 UTC. Both published npm
+archives passed their SHA-512 and SHA-1 integrity checks. Their four type files
+and README are byte-identical; only the package version changes. The license
+remains `MIT OR Apache-2.0`, with no dependency or install-script additions.
+The update changes only that lockfile node and the root manifest requirement;
+the Worker's runtime, compatibility date and application code remain unchanged.
+Rust 1.100.1, all six used GitHub Action release lines, Gitleaks 8.30.1 and the
+pinned `rlottie` engine remain current at this snapshot. The
+[post-merge verification](audits/2026-11-29-postmerge-verification.md) records
+the practical checks and finite acceptance boundary. Later upstream releases
+belong to the existing dependency-update process, not a repeated audit loop.
 
 Zip 9.9.0 adds optional `jiff` 1.x support; that feature is not enabled here.
 Its Rust 1.89 minimum is below the pinned compiler, and the retained compression
