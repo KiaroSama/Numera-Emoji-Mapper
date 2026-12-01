@@ -25,14 +25,14 @@ window.fetch = function(u, o){
 window.__sent = (kind) => window.__net.calls
   .map((c, i) => ({i: i, path: c.path, body: c.body, settled: c.settled}))
   .filter(c => !kind || c.path.indexOf(kind) >= 0);
-window.__settle = (i, status) => {
+window.__settle = (i, status, body) => {
   const rec = window.__net.calls[i];
   rec.settled = true;
   if(status === 0) rec.rej(new TypeError('network'));
   else rec.res({ok: status < 300, status: status,
                 json: () => Promise.resolve(
                   {ok: status < 300, count: (rec.body.order || []).length,
-                   included: 1, excluded: 1, error: 'refused'})});
+                   included: 1, excluded: 1, error: 'refused', ...body})});
 };
 // The exact pair of statements a drop runs: the model moves, then the order is
 // queued. Driving them directly is what makes an interleaving deterministic;

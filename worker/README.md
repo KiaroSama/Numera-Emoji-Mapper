@@ -213,6 +213,7 @@ wrangler secret put PUBLISH_SECRET           # bearer for /publish
 wrangler secret put ADMIN_USER_IDS           # e.g. 123456789,987654321
 wrangler secret put PACK_LINKS_CHAT_ID       # "@yourchannel" or "-100…"
 wrangler secret put BOT_ALLOWED_CHANNEL_IDS  # optional: "-100…,-100…"
+wrangler secret put LOG_CHAT_ID              # optional: numeric log-channel ID
 ```
 
 The channel is a secret rather than a `[vars]` entry: not because it is a
@@ -246,6 +247,9 @@ Then point Telegram at it: one webhook per bot:
 numera-worker-admin webhooks --base-url https://<your-worker>.workers.dev
 numera-worker-admin webhooks --status
 numera-worker-admin webhooks --delete --only general
+numera-worker-admin commands sync
+numera-worker-admin logs --limit 25 --level warn --bot general
+numera-worker-admin logs --local
 ```
 
 Run administration commands from the repository root so they use the same local
@@ -254,6 +258,14 @@ configuration as the secret upload; `--env-file PATH` selects it explicitly.
 A matching deployed secret matters: Telegram can accept registration while every
 subsequent delivery fails authentication. Status/delete modes should be reviewed
 before changing an existing polling/webhook setup.
+
+`commands sync` replaces the default Telegram command menu with `/start`,
+`/help`, and `/menu` for each configured bot. It does not change webhooks.
+
+`logs` reads the `DB` binding in `worker/wrangler.toml`. It shows the latest 25
+rows by default; use `--limit 1` through `--limit 200`, `--level info|warn|error`,
+or `--bot general|coin` to narrow the results. It queries remote D1 unless you
+pass `--local` for Wrangler's local database. The output masks credentials.
 
 The bots must be **administrators** of both the pack-links channel and the log
 channel to post in them.
@@ -345,10 +357,14 @@ request that never finishes. `test/publish-input.test.ts` covers each rule.
 ## Development
 
 ```bash
-npm run typecheck     # tsc --noEmit
+npm run typecheck     # Worker and local workerd smoke test types
 npm test              # Vitest suite, fetch stubbed
+npm run test:workerd  # Local workerd, D1 migrations, and loopback Bot API
 npm run dev           # wrangler dev
 ```
+
+From the repository root, run `node --test assets/tests/launcher-process.js`
+for the Windows launcher process tests.
 
 A local Worker needs its secrets too, or its admin list is empty and it answers
 nobody. From the repository root,

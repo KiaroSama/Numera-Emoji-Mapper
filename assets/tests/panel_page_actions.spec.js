@@ -98,7 +98,7 @@ test("test_panel_page_actions.DragAndDropOrdering.test_the_scroll_loop_cannot_ou
 });
 
 test("test_panel_page_actions.UndoRedoAndFormatColours.test_every_mutation_records_the_state_to_return_to", () => {
-  for (const [label, marker, end, mutation, call] of [["select all / invert", "function setAll(fn){", "// Reduced motion", "setIncludedMany(", "remember()"], ["card toggle", "grid.addEventListener('click'", "// Plain document scrolling", "setIncluded(ITEMS[i], !ITEMS[i].included)", "remember()"], ["drag reorder", "function commitDrag(){", "function endDrag", "saveOrder();", "remember(dragSnap)"]]) {
+  for (const [label, marker, end, mutation, call] of [["select all / invert", "function setAll(fn){", "// Reduced motion", "setIncludedMany(", "remember()"], ["card toggle", "function toggleGridCard", "// Plain document scrolling", "setIncluded(ITEMS[i], !ITEMS[i].included)", "remember()"], ["drag reorder", "function commitDrag(){", "function endDrag", "saveOrder();", "remember(dragSnap)"]]) {
     let body = block(SCRIPT, marker, end);
     assert.ok(index(body, call) < index(body, mutation), `${label} does not record history first`);
   }
@@ -215,14 +215,13 @@ test("test_panel_page_actions.SelectionModeCarriesARun.test_leaving_the_mode_dro
 
 test("test_panel_page_actions.SelectionModeCarriesARun.test_arranging_never_changes_what_ships", () => {
   let body = block(SCRIPT, "grid.addEventListener('click'", "// Plain document scrolling");
-  assert.ok(body.includes("if(selMode){"));
-  assert.ok(body.includes("pickCardAt(i, e.shiftKey);"));
-  assert.ok(index(body, "if(selMode){") < index(body, "remember();"), "the branch has to come before anything mutates inclusion");
+  const branch = "if(selMode && ITEMS[i].included){ pickCardAt(i, range); return; }";
+  assert.ok(index(body, branch) < index(body, "remember();"), "arranging included cards must not change what ships");
 });
 
 test("test_panel_page_actions.SelectionModeCarriesARun.test_the_box_owns_its_own_click", () => {
   let body = block(SCRIPT, "grid.addEventListener('click'", "// Plain document scrolling");
-  assert.ok(body.includes("if(!e.target.closest('.pick')) pickCardAt"));
+  assert.ok(index(body, "if(selMode && e.target.closest('.pick')) return;") < index(body, "toggleGridCard("));
 });
 
 test("test_panel_page_actions.SelectionModeCarriesARun.test_a_picked_card_is_marked_by_a_moving_ring_on_both_surfaces", () => {
@@ -254,7 +253,7 @@ test("test_panel_page_actions.SelectionModeCarriesARun.test_dragging_a_picked_ca
 });
 
 test("test_panel_page_actions.SelectionModeCarriesARun.test_a_pick_survives_the_card_being_unmounted", () => {
-  assert.ok(SCRIPT.includes("if(node) node.classList.toggle('picked', on);"));
+  assert.ok(block(SCRIPT, 'function markPicked(', 'function clearPicked').includes("node.classList.toggle('picked', on);"));
   assert.ok(block(SCRIPT, "function mount(k){", "function unmountCard").includes("c.classList.toggle('picked', picked.has(it.key));"));
 });
 

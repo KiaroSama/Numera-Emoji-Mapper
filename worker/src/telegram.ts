@@ -1,10 +1,9 @@
 /**
  * The slice of the Bot API this Worker needs.
  *
- * Deliberately tiny. The Python engine keeps the hard part -- creating and
- * adding to sticker sets, with the verified-retry machinery that stops an
- * ambiguous upload becoming a duplicate. Nothing here mutates a pack; this
- * Worker only reads updates and sends messages, which are cheap to get right.
+ * The native runtime creates and adds to sticker sets. It verifies ambiguous
+ * uploads before retrying to avoid duplicates. This Worker reads updates and
+ * sends messages; it never changes a pack.
  */
 
 import { redact } from "./redact";
@@ -51,9 +50,7 @@ export class Telegram {
    * NOT retried. Every call this Worker makes is a sendMessage, which is not
    * idempotent and carries no dedup key, so a timeout after Telegram accepted
    * the message is indistinguishable from one before it -- retrying turns a
-   * blip into two identical posts in the channel. The same reasoning is
-   * written into the Python client, and this is the one place it could
-   * silently diverge.
+   * blip into two identical posts in the channel.
    */
   async call<T = unknown>(method: string, payload: Record<string, unknown>): Promise<T> {
     let res: Response | undefined;

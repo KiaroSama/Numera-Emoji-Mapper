@@ -41,7 +41,7 @@ class Harness {
     mkdirSync(join(this.root, 'bin'));
     mkdirSync(join(this.root, 'assets'));
     for (const asset of ['panel.html', 'panel-grid.js', 'panel-motion.js', 'panel-save.js',
-      'panel-drag.js', 'panel-actions.js', 'panel-holding.js', 'panel-draft.js', 'logo-128.png']) {
+      'panel-drag.js', 'panel-actions.js', 'panel-holding.js', 'panel-draft.js', 'panel-filter.js', 'logo-128.png']) {
       copyFileSync(join(ASSET_DIR, asset), join(this.root, 'assets', asset));
     }
     const executable = join(this.root, 'bin', name);

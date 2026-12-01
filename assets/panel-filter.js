@@ -1,0 +1,102 @@
+// Filters project the catalog onto the grid. Saves and history keep using ITEMS.
+'use strict';
+
+const filterSearch = /** @type {HTMLInputElement} */ (document.getElementById('filterSearch'));
+const filterPanel = document.getElementById('filters');
+const filterCount = document.getElementById('filterCount');
+const filterEmpty = document.getElementById('filterEmpty');
+const filterReorder = document.getElementById('filterReorder');
+const filterReset = /** @type {HTMLButtonElement} */ (document.getElementById('filterReset'));
+const filterChips = /** @type {NodeListOf<HTMLButtonElement>} */ (filterPanel.querySelectorAll('button[data-filter]'));
+const FILTER = { query: '', format: 'all', status: 'all' };
+const filterFormats = { static: 'webp', animated: 'tgs', video: 'webm' };
+const catalogCount = ITEMS.reduce((count, item) => count + Number(!item.isLogo), 0);
+
+function filtersActive(){ return !!FILTER.query || FILTER.format !== 'all' || FILTER.status !== 'all'; }
+
+/** @param {PanelSearchItem} item */
+function matchesFilters(item){
+  if(item.isLogo || (FILTER.format !== 'all' && FILTER.format !== filterFormats[item.fmt])) return false;
+  // The panel uses Holding to display every excluded catalog item.
+  if(FILTER.status !== 'all' && item.included !== (FILTER.status === 'included')) return false;
+  return !FILTER.query || [item.key, item.label, item.emoji, ...(item.sourceSets ?? []),
+    item.pack != null ? `Pack ${item.pack}` : ''].some(text => text?.toLowerCase().includes(FILTER.query));
+}
+
+function updateFilterCount(visible){
+  const text = `Showing ${visible} of ${catalogCount}`;
+  if(filterCount.textContent !== text) filterCount.textContent = text;
+  filterEmpty.hidden = !filtersActive() || visible !== 0;
+}
+
+function applyFilters(){
+  if(dragKey !== null) endDrag(false);
+  for(const chip of filterChips) chip.setAttribute('aria-pressed', String(FILTER[chip.dataset.filter] === chip.value));
+  filterReorder.hidden = !filtersActive();
+  filterReset.disabled = !filtersActive();
+  relayout();
+}
+
+function resetFilters(){
+  filterSearch.value = FILTER.query = '';
+  FILTER.format = FILTER.status = 'all';
+  if(document.activeElement === filterReset) filterSearch.focus();
+  applyFilters();
+}
+
+filterSearch.addEventListener('input', () => { FILTER.query = filterSearch.value.trim().toLowerCase(); applyFilters(); });
+filterReset.addEventListener('click', resetFilters);
+for(const chip of filterChips) chip.addEventListener('click', () => { FILTER[chip.dataset.filter] = chip.value; applyFilters(); });
+
+function focusGridItem(index){
+  const row = rowOfItem[index];
+  if(row === undefined) return;
+  if(!cards.has(ITEMS[index].key)){
+    scrollTo(0, gridTop + rows[row].top - headerH);
+    render();
+  }
+  cards.get(ITEMS[index].key)?.focus();
+}
+
+grid.addEventListener('keydown', event => {
+  const card = event.target;
+  if(!(card instanceof HTMLElement) || !card.matches('.card:not(.logo)') || event.defaultPrevented ||
+      event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+  const key = card.dataset.key;
+  const index = ITEMS.findIndex(item => item.key === key);
+  if(index < 0) return;
+  if(event.key === ' ' || event.key === 'Enter' || event.key.toLowerCase() === 'h'){
+    event.preventDefault();
+    if(event.repeat) return;
+    // Keep keyboard focus in the grid if curation removes the active card.
+    const fallback = card.nextElementSibling?.closest('.card:not(.logo)') || card.previousElementSibling?.closest('.card:not(.logo)');
+    if(event.key.toLowerCase() === 'h'){
+      if(ITEMS[index].included) holdKeys(new Set([key]));
+      else unholdKeys([key]);
+    }else toggleGridCard(key, event.shiftKey);
+    if(!card.isConnected){ if(fallback instanceof HTMLElement && fallback.isConnected) fallback.focus(); else filterSearch.focus(); }
+    return;
+  }
+  if(!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+  const row = rowOfItem[index];
+  const indices = rows[row].indices;
+  const column = indices.indexOf(index);
+  const step = ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1;
+  const horizontal = ['ArrowLeft', 'ArrowRight'].includes(event.key);
+  let target = horizontal ? indices[column + step] : undefined;
+  for(let r = row + step; target === undefined && r >= 0 && r < rows.length; r += step){
+    const next = rows[r].indices?.filter(i => !ITEMS[i].isLogo);
+    if(next?.length) target = next[horizontal ? (step < 0 ? next.length - 1 : 0) : Math.min(column, next.length - 1)];
+  }
+  event.preventDefault();
+  if(target !== undefined && !ITEMS[target].isLogo) focusGridItem(target);
+});
+
+document.addEventListener('keydown', event => {
+  if(!(event.target instanceof Element) || event.target.closest('input, textarea, select, [contenteditable]') ||
+      event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+  if(event.key === '/') { event.preventDefault(); filterSearch.focus(); }
+  else if(event.key === 'Escape' && filtersActive()) { event.preventDefault(); resetFilters(); }
+});
+
+bootPanel();

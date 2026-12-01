@@ -7,12 +7,12 @@
  * a published pack.
  */
 
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import worker from "../src/index";
 import { parseAdmins, verifyBearer, verifyWebhook } from "../src/auth";
 import { extractCustomEmojiIds, parseIdList } from "../src/emoji";
 import { renderAnnouncement, renderIdMessages } from "../src/handle";
-import { formatLine, log, normalizeChatId, redact } from "../src/logging";
+import { formatLine, log } from "../src/logging";
 import type { Env, TgMessage } from "../src/types";
 
 const ENV: Env = {
@@ -110,20 +110,20 @@ describe("the allowlist fails closed", () => {
 });
 
 describe("webhook authentication", () => {
-  it("refuses a request with no secret configured", () => {
+  it("refuses a request with no secret configured", async () => {
     const r = webhookReq("/tg/general", "anything", {});
-    expect(verifyWebhook(r, undefined)).toBe(false);
-    expect(verifyWebhook(r, "")).toBe(false);
+    expect(await verifyWebhook(r, undefined)).toBe(false);
+    expect(await verifyWebhook(r, "")).toBe(false);
   });
 
-  it("refuses a wrong or missing header", () => {
-    expect(verifyWebhook(webhookReq("/tg/general", "wrong", {}), "right")).toBe(false);
+  it("refuses a wrong or missing header", async () => {
+    expect(await verifyWebhook(webhookReq("/tg/general", "wrong", {}), "right")).toBe(false);
     const bare = new Request("https://w.dev/tg/general", { method: "POST" });
-    expect(verifyWebhook(bare, "right")).toBe(false);
+    expect(await verifyWebhook(bare, "right")).toBe(false);
   });
 
-  it("accepts the exact secret", () => {
-    expect(verifyWebhook(webhookReq("/tg/general", "right", {}), "right")).toBe(true);
+  it("accepts the exact secret", async () => {
+    expect(await verifyWebhook(webhookReq("/tg/general", "right", {}), "right")).toBe(true);
   });
 
   it("does not let one bot's secret authenticate the other", async () => {
@@ -310,6 +310,14 @@ describe("publishing a finished pack", () => {
 });
 
 describe("logging", () => {
+  let logClock = Date.UTC(2026, 10, 29);
+  const nextWindow = () => vi.setSystemTime(logClock += 61_000);
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    nextWindow();
+  });
+  afterEach(() => vi.useRealTimers());
+
   it("formats entries in Numera HTML style with six orbs, bot field, detail, and UTC stamp", async () => {
     const at = Date.UTC(2026, 7, 19, 0, 45, 12);
     expect(formatLine({ bot: "coin", level: "ERROR", event: "publish" }, at))
@@ -318,17 +326,6 @@ describe("logging", () => {
       .toBe("<b>🔵 webhook</b>\nbot: <code>general</code>\ndetail: <code>x</code>\n🕒 2026-08-19 00:45:12 UTC");
     expect(formatLine({ bot: "coin", level: "WARNING", event: "unauthorized" }, at, 3))
       .toContain("(+3 suppressed by rate limit)");
-  });
-
-  it("accepts a channel id copied bare out of the Telegram UI", () => {
-    // Telegram shows the internal id in several places; the Bot API only takes
-    // the -100 form, and the failure is a bare "chat not found" much later.
-    expect(normalizeChatId("4211401345")).toBe("-1004211401345");
-    expect(normalizeChatId("-1002222222222")).toBe("-1002222222222");
-    expect(normalizeChatId("@logs")).toBe("@logs");
-    expect(normalizeChatId("")).toBeNull();
-    expect(normalizeChatId("0")).toBeNull();
-    expect(normalizeChatId("not an id")).toBeNull();
   });
 
   it("drops over the per-minute budget and carries the count forward", async () => {
@@ -341,23 +338,10 @@ describe("logging", () => {
     }
     expect(calls).toHaveLength(12);
     // The next window reports what was suppressed rather than hiding it.
-    vi.setSystemTime(new Date(Date.now() + 61_000));
+    nextWindow();
     await log(env, { bot: "general", level: "ERROR", event: "after" });
     expect(String(calls[12].body.text)).toContain("(+2 suppressed by rate limit)");
     vi.useRealTimers();
-  });
-
-  it("keeps a bot token out of a line even when an API error echoes one", () => {
-    // The URL shape is the whole point: `bot123...` has no word boundary
-    // before the digits, and a \b-anchored pattern silently misses it.
-    expect(redact("GET https://api.telegram.org/bot123456789:AAH1234567890abcdefghijklmnopqrstuvw/x"))
-      .toBe("GET https://api.telegram.org/bot[REDACTED]/x");
-  });
-
-  it("caps one line's detail, so a 120-pack publish cannot eat the budget", () => {
-    const out = redact("x".repeat(9000));
-    expect(out.length).toBeLessThan(2100);
-    expect(out).toContain("+7000 chars");
   });
 
   it("keeps a routine INFO line out of D1", async () => {
@@ -571,13 +555,13 @@ describe("logging", () => {
 });
 
 describe("bearer check", () => {
-  it("rejects a missing or malformed Authorization header", () => {
+  it("rejects a missing or malformed Authorization header", async () => {
     const mk = (h?: Record<string, string>) =>
       new Request("https://w.dev/publish", { method: "POST", headers: h });
-    expect(verifyBearer(mk(), "s")).toBe(false);
-    expect(verifyBearer(mk({ Authorization: "s" }), "s")).toBe(false);
-    expect(verifyBearer(mk({ Authorization: "Bearer wrong" }), "s")).toBe(false);
-    expect(verifyBearer(mk({ Authorization: "Bearer s" }), "s")).toBe(true);
+    expect(await verifyBearer(mk(), "s")).toBe(false);
+    expect(await verifyBearer(mk({ Authorization: "s" }), "s")).toBe(false);
+    expect(await verifyBearer(mk({ Authorization: "Bearer wrong" }), "s")).toBe(false);
+    expect(await verifyBearer(mk({ Authorization: "Bearer s" }), "s")).toBe(true);
   });
 });
 

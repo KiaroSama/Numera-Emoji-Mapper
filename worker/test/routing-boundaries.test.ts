@@ -77,9 +77,10 @@ describe.each(["general", "coin"])("%s linked-discussion echo boundary", bot => 
       ...automaticForward(), sender_chat: { ...LOG_CHAT, id: -1002222222222, username: "OtherLogs" },
     });
     expect(response.status).toBe(200);
-    expect(sent).toHaveLength(1);
-    expect(sent[0].body.chat_id).toBe("@FixtureLogs");
-    expect(sent[0].body.text).toContain("access.denied");
+    expect(sent).toEqual([]);
+    expect(JSON.parse(vi.mocked(console.log).mock.calls[0][0])).toMatchObject({
+      event: "access.denied", detail: "update 20: denied:supergroup", fields: { chat_type: "supergroup" },
+    });
   });
 
   it("does not suppress manual forwards or ordinary messages merely naming the log channel", async () => {
@@ -100,8 +101,41 @@ describe.each(["general", "coin"])("%s linked-discussion echo boundary", bot => 
   it("does not suppress an automatic forward with no source-chat match", async () => {
     const response = await deliver(bot, "message", { ...automaticForward(), sender_chat: undefined });
     expect(response.status).toBe(200);
-    expect(sent).toHaveLength(1);
-    expect(sent[0].body.text).toContain("access.denied");
+    expect(sent).toEqual([]);
+    expect(JSON.parse(vi.mocked(console.log).mock.calls[0][0])).toMatchObject({ event: "access.denied" });
+  });
+
+  it.each(["group", "supergroup", "private"])("keeps %s denials in Workers Logs", async type => {
+    const response = await deliver(bot, "message", {
+      ...automaticForward(), chat: { id: 99, type }, is_automatic_forward: false,
+      sender_chat: undefined, from: { id: 99, first_name: ENV.PUBLISH_SECRET },
+    });
+    expect(response.status).toBe(200);
+    const output = vi.mocked(console.log).mock.calls[0][0];
+    expect(JSON.parse(output)).toMatchObject({ event: "access.denied", fields: { chat_type: type, user_name: "[REDACTED]" } });
+    expect(output).not.toContain(ENV.PUBLISH_SECRET);
+    expect(sent.map(({ body }) => body.chat_id)).toEqual(type === "private" ? [99, "@FixtureLogs"] : []);
+    if (type === "private") expect(sent[1].body.text).toContain("access.denied");
+  });
+});
+
+describe("HTTP method contracts", () => {
+  it("returns the health headers without a body for HEAD", async () => {
+    const url = "https://worker.invalid/health";
+    const get = await worker.fetch(new Request(url), ENV, ctx);
+    const head = await worker.fetch(new Request(url, { method: "HEAD" }), ENV, ctx);
+    expect(head.status).toBe(200);
+    expect([...head.headers]).toEqual([...get.headers]);
+    expect(await head.text()).toBe("");
+  });
+
+  it.each([
+    ["/health", "POST", "GET, HEAD"], ["/tg/general", "GET", "POST"],
+    ["/tg/coin", "GET", "POST"], ["/publish", "GET", "POST"], ["/log-test", "GET", "POST"],
+  ])("advertises the supported methods for %s", async (path, method, allow) => {
+    const response = await worker.fetch(new Request(`https://worker.invalid${path}`, { method }), ENV, ctx);
+    expect(response.status).toBe(405);
+    expect(response.headers.get("Allow")).toBe(allow);
   });
 });
 

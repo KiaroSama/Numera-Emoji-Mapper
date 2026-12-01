@@ -7,11 +7,23 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
+import { splitSqlStatements } from "./sql-statements.ts";
 
-const require = createRequire(import.meta.url);
-const fromWrangler = createRequire(require.resolve("wrangler/package.json"));
-const { Miniflare, convertV4MiniflareOptions } = fromWrangler("miniflare");
-const { build } = fromWrangler("esbuild");
+function loadWranglerTools() {
+  try {
+    const require = createRequire(import.meta.url);
+    const fromWrangler = createRequire(require.resolve("wrangler/package.json"));
+    const { Miniflare, convertV4MiniflareOptions } = fromWrangler("miniflare") as typeof import("miniflare");
+    const { build } = fromWrangler("esbuild") as typeof import("esbuild");
+    assert.equal(typeof Miniflare, "function", "Miniflare constructor");
+    assert.equal(typeof convertV4MiniflareOptions, "function", "Miniflare option converter");
+    assert.equal(typeof build, "function", "esbuild build function");
+    return { Miniflare, convertV4MiniflareOptions, build };
+  } catch (cause) {
+    throw new Error("Cannot load Wrangler's Miniflare/esbuild APIs. Install the locked Worker dependencies and recheck these APIs after a Wrangler upgrade.", { cause });
+  }
+}
+const { Miniflare, convertV4MiniflareOptions, build } = loadWranglerTools();
 const workerDir = dirname(dirname(fileURLToPath(import.meta.url)));
 const baseToken = { general: "fixture-general-bot", coin: "fixture-coin-bot" };
 const baseWebhook = { general: "fixture-general-hook", coin: "fixture-coin-hook" };
@@ -49,13 +61,12 @@ async function migrate(db: Awaited<ReturnType<InstanceType<typeof Miniflare>["ge
   const files = (await readdir(dir)).filter(name => name.endsWith(".sql")).sort();
   assert.ok(files.length > 0, "No D1 migrations found");
   for (const file of files) {
-    const sql = (await readFile(join(dir, file), "utf8")).replace(/--[^\r\n]*/g, "").trim();
-    const unsupported = `Unsupported SQL in smoke migration ${file}`;
-    // shortcut: only unquoted, semicolon-delimited schema statements; use Wrangler migrations if the schema needs more.
-    assert.ok(sql.endsWith(";") && !/["'`\[\]]|\/\*/.test(sql), unsupported);
-    const statements = sql.slice(0, -1).split(";").map(statement => statement.trim());
-    assert.ok(statements.every(statement => /^(?:CREATE TABLE|CREATE INDEX|INSERT INTO|DROP TABLE|ALTER TABLE)\b/i.test(statement)), unsupported);
-    await db.batch(statements.map(statement => db.prepare(statement)));
+    try {
+      const statements = splitSqlStatements(await readFile(join(dir, file), "utf8"));
+      if (statements.length) await db.batch(statements.map(statement => db.prepare(statement)));
+    } catch (cause) {
+      throw new Error(`Cannot apply smoke migration ${file}`, { cause });
+    }
   }
 }
 
@@ -140,7 +151,7 @@ for (const fixture of fixtures) test(fixture.name, { timeout: 20_000 }, async ()
     mf = runtime;
     const db = await runtime.getD1Database("DB");
     await migrate(db);
-    const dispatch = (path: string, init: RequestInit = {}) => runtime.dispatchFetch(`http://localhost${path}`, {
+    const dispatch = (path: string, init: NonNullable<Parameters<typeof runtime.dispatchFetch>[1]> = {}) => runtime.dispatchFetch(`http://localhost${path}`, {
       ...init, signal: AbortSignal.timeout(4_000),
     });
     const post = (path: string, headers: Record<string, string>, body: unknown) => dispatch(path, {
@@ -158,7 +169,7 @@ for (const fixture of fixtures) test(fixture.name, { timeout: 20_000 }, async ()
     assert.equal(String(sends[0].chat_id), linksChat);
     assert.match(sends[0].text, /https:\/\/t\.me\/addemoji\/fixture_by_bot/);
     const row = await until(() => db.prepare("SELECT bot, level, event, detail FROM logs WHERE event = 'publish'").first(), "the D1 publish row");
-    assert.deepEqual(row, { bot: "coin", level: "INFO", event: "publish", detail: "1 pack(s) in 1 message(s): fixture_by_bot" });
+    assert.deepEqual(row, { bot: "coin", level: "INFO", event: "publish", detail: '1 pack(s) in 1 message(s): fixture_by_bot | packs=1 messages=1 style="cards" pack_names="fixture_by_bot"' });
     await until(() => sends.find(call => String(call.chat_id) === logChat), "the publish log send");
 
     const probe = await post("/log-test", bearer, { note: publish });
@@ -186,11 +197,20 @@ for (const fixture of fixtures) test(fixture.name, { timeout: 20_000 }, async ()
       assert.ok(logged.text.includes(pattern));
       assert.ok(!logged.text.includes("Fixture part"));
       assert.ok(!logged.text.includes("This message is not log metadata"));
-      await until(() => logs.find(message => message.includes(pattern) && message.includes(`>${bot}</code>`)), `the ${bot} workerd console log`);
+      await until(() => logs.find(message => {
+        try {
+          const record = JSON.parse(message);
+          return record.bot === bot && record.event === "access.denied"
+            && record.fields.user_id === 99 && record.fields.no_username === true
+            && record.fields.user_name === `${reviewPrefix}[REDACTED]`;
+        } catch {
+          return false;
+        }
+      }), `the ${bot} workerd console log`);
       assert.deepEqual(sends.slice(start).map(call => String(call.chat_id)), ["99", logChat]);
     }
     assert.deepEqual(rejected, []);
-    assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM logs").first()).count, 1);
+    assert.equal(await db.prepare("SELECT COUNT(*) AS count FROM logs").first("count"), 1);
     if (fixture.publishErrors) {
       for (const bot of ["general", "coin"] as const) {
         const start = sends.length;
@@ -205,13 +225,13 @@ for (const fixture of fixtures) test(fixture.name, { timeout: 20_000 }, async ()
         const channel = await until(() => sends.slice(start).find(call => String(call.chat_id) === logChat), "the publish failure log send");
         const consoleLine = await until(() => logs.slice(logStart).find(message => message.includes("sendMessage failed")), "the publish failure console line");
         for (const output of [failure.error, row.detail, channel.text, consoleLine]) {
-          assert.equal(typeof output, "string");
+          assert.ok(typeof output === "string");
           assert.ok(output.includes("[REDACTED]"));
           assert.ok(!output.includes("FixturePrefix"));
           assert.ok(!output.includes("SYNTHETIC"));
         }
       }
-      assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM logs").first()).count, 3);
+      assert.equal(await db.prepare("SELECT COUNT(*) AS count FROM logs").first("count"), 3);
       assert.deepEqual(rejected, []);
     }
   } finally {

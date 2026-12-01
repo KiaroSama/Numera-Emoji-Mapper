@@ -41,6 +41,8 @@ const BARE_TOKEN = /\d{6,12}:[A-Za-z0-9_-]{30,}/g;
  * by scanning `env`: a binding added later must be considered, not silently
  * assumed harmless, and non-secret values (a chat id, an api base) must not be
  * masked out of messages that need them to be readable.
+ * Use credentials with at least eight UTF-16 code units. Shorter values are
+ * excluded from literal substring masking because they can match ordinary text.
  */
 export function secretsOf(env: Partial<Env> | undefined): string[] {
   if (!env) return [];

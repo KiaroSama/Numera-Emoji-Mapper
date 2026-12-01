@@ -137,8 +137,10 @@ describe.each(["general", "coin"] as const)("%s display-name sinks", bot => {
     const channel = sent.filter(row => row.chat_id === "-100900");
     expect(channel).toHaveLength(1);
     expect(channel[0].parse_mode).toBe("HTML");
-    for (const output of [consoleLog.mock.calls.map(args => args.join(" ")).join("\n"), String(channel[0].text)]) {
-      expect(output).toContain(`(${prefix}${expected} · no @username)`);
+    const consoleOutput = String(consoleLog.mock.calls[0][0]);
+    expect(JSON.parse(consoleOutput).fields).toMatchObject({ user_id: 99, no_username: true, user_name: prefix + expected });
+    expect(String(channel[0].text)).toContain(`(${prefix}${expected} · no @username)`);
+    for (const output of [consoleOutput, String(channel[0].text)]) {
       expect(output).not.toContain("Message body must not");
       expect(output).not.toMatch(/\p{Surrogate}/u);
       expect(output.length).toBeLessThanOrEqual(1500);

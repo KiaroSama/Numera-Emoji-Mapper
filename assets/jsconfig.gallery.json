@@ -1,0 +1,5 @@
+{
+  "extends": "./jsconfig.json",
+  "include": ["pack-gallery.js"],
+  "compilerOptions": { "strictNullChecks": true }
+}

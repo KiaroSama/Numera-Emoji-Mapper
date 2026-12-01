@@ -11,7 +11,7 @@ let savedSnapshot = null, pendingSaveSnapshot = null;
 function snapshot(){
   return {order: ITEMS.map(x=>x.key), included: ITEMS.filter(x=>x.included).map(x=>x.key),
     packs: ITEMS.filter(x=>x.pack!=null).map(x=>[x.key,x.pack]),
-    picked: [...picked], selMode, lastPick, lastHeldPick, lastIdx, holds: [...holdOrigins], runs: [...holdRuns],
+    picked: [...picked], selMode, lastPick, lastHeldPick, lastClickKey, holds: [...holdOrigins], runs: [...holdRuns],
     zoom, anim: ANIM_ON, animAll: ANIM_ALL, animHover: ANIM_HOVER, videoReal: VIDEO_REAL,
     bg: BGS.find(x=>document.body.classList.contains('bg-'+x)) || 'checker'};
 }
@@ -51,7 +51,7 @@ function applySnapshot(snap, persist=true){
     for(const [key,run] of readHoldRuns(snap.runs))if(held.has(key))holdRuns.set(key,run);
     clearPicked();
     for(const k of snap.picked || []) markPicked(k,true);
-    selMode=!!snap.selMode; lastPick=snap.lastPick; lastHeldPick=snap.lastHeldPick ?? null; lastIdx=snap.lastIdx;
+    selMode=!!snap.selMode; lastPick=snap.lastPick; lastHeldPick=snap.lastHeldPick ?? null; lastClickKey=snap.lastClickKey;
     document.body.classList.toggle('selmode',selMode);
     document.getElementById('selmode').setAttribute('aria-pressed',String(selMode));
     paintSelLabel();
@@ -569,7 +569,7 @@ holding.addEventListener('drop',e=>{
 });
 holdCards.addEventListener('dragstart',e=>{
   const card=e.target.closest('.hcard');
-  if(!card||e.target.closest('button')||e.target.closest('.pick')){e.preventDefault();return;}
+  if(!card||filtersActive()||e.target.closest('button')||e.target.closest('.pick')){e.preventDefault();return;}
   dragKey=card.dataset.key;dragSnap=snapshot();aimedPack=undefined;
   // Dragging a PICKED held card carries every picked held emoji, the same way
   // the grid carries a picked run; an unpicked one stays the single gesture.
@@ -619,8 +619,9 @@ function runPackAt(index,ignore){
 function acceptDrop(){
   const keys=[...(holdDragKeys||carried)];
   if(!canUnhold(keys,true))return false;
+  const byKey=new Map(ITEMS.map(it=>[it.key,it]));
   for(const k of keys){
-    const it=ITEMS.find(x=>x.key===k);
+    const it=byKey.get(k);
     // A held grid pick keeps its origin for Unhold; only a tray drop moves it.
     if(!it||it.isLogo||(!it.included&&!holdDragKeys?.has(k)))continue;
     // A number is the destination; `null` is a run with no number yet, and the
@@ -642,9 +643,6 @@ const initialHoldRuns=holdRunsFor(ITEMS.map(it=>({...it,included:true})));
 for(const it of ITEMS)if(!it.included&&!it.isLogo){
   holdOrigins.set(it.key,originFor(it));holdRuns.set(it.key,initialHoldRuns.get(it.key));
 }
-renderHolding();
-savedSnapshot=snapshot();
-
 
 // Logging is separate from the save queues: a log failure cannot block curation.
 const uiEvents=[];
@@ -660,23 +658,29 @@ async function flushUILog(){
   uiLogFlight=true;
   const ac=new AbortController(), deadline=setTimeout(()=>ac.abort(),3000);
   const batch=uiEvents.splice(0,32);
+  const send=()=>fetch('/api/client-log',{method:'POST',headers:{'Content-Type':'application/json','X-Panel-Token':TOK},
+    body:JSON.stringify({events:batch}),signal:ac.signal,keepalive:true});
   try{
-    await fetch('/api/client-log',{method:'POST',headers:{'Content-Type':'application/json','X-Panel-Token':TOK},
-      body:JSON.stringify({events:batch}),signal:ac.signal,keepalive:true});
+    const res=await send();
+    if(res.status===403 && await refreshToken(ac.signal)) await send();
   }catch(_){ /* best effort, without an infinite retry queue */ }
-  finally{clearTimeout(deadline);uiLogFlight=false;}
+  finally{
+    clearTimeout(deadline);uiLogFlight=false;
+    if(uiEvents.length && uiLogTimer===null) uiLogTimer=setTimeout(flushUILog,1000);
+  }
 }
 const loggedButtons={toHold:'hold',unholdAll:'unhold',undo:'undo',redo:'redo',resetAll:'reset',
   selmode:'selection',all:'selection',none:'selection',inv:'selection',anim:'animation',animAll:'animation',animHover:'animation',videoReal:'animation',
   bg:'backdrop',zoomIn:'zoom',zoomOut:'zoom',zoomReset:'zoom'};
 document.addEventListener('click',e=>{
+  if(!(e.target instanceof Element)) return;
   const button=e.target.closest('button');
   const name=button&&(loggedButtons[button.id]||(button.closest('.hcard')?'unhold':null));
   if(name)logUI(name,{count:picked.size,zoom});
 });
 addEventListener('error',e=>{
   const source=String(e.filename||'').split('/').pop().split('?')[0];
-  const known=['panel-grid.js','panel-motion.js','panel-save.js','panel-drag.js','panel-actions.js','panel-holding.js','panel-draft.js'];
+  const known=['panel-grid.js','panel-motion.js','panel-save.js','panel-drag.js','panel-actions.js','panel-holding.js','panel-draft.js','panel-filter.js'];
   const name=e.error&&/^[A-Za-z]{0,30}Error$/.test(e.error.name)?e.error.name:'Error';
   logUI('error',{name,source:known.includes(source)?source:'window',line:e.lineno||0,column:e.colno||0});
 });

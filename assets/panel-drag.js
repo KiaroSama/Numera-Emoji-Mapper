@@ -55,7 +55,7 @@ function clearDragTarget(){
 }
 
 grid.addEventListener('dragstart',e=>{
-  const card=e.target.closest('.card'); if(!card){e.preventDefault();return;}
+  const card=e.target.closest('.card'); if(!card||filtersActive()){e.preventDefault();return;}
   const it = ITEMS.find(x=>x.key===card.dataset.key);
   if(!it || it.isLogo){ e.preventDefault(); return; }   // logo is fixed first
   dragKey=card.dataset.key;
@@ -79,7 +79,7 @@ grid.addEventListener('dragover',e=>{
   if(!card || carried.has(card.dataset.key)) return;   // over a card being carried
   const j = ITEMS.findIndex(x=>x.key===card.dataset.key);
   if(j < 0) return;
-  if(ITEMS[j].isLogo){ clearDragTarget(); return; } // never ahead of the brand logo
+  if(ITEMS[j].isLogo){ aimedPack=null; clearDragTarget(); return; }
   // Which SIDE of the tile the pointer is on decides before-or-after, so the
   // last slot of a row is reachable and the gesture reads the way it looks.
   const r = card.getBoundingClientRect();

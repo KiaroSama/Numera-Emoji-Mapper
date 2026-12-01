@@ -29,6 +29,7 @@ async function scrollScenario(panel, zoom) {
   await settle(page);
   await page.evaluate('window.__perf.swaps = 0; window.__perf.loaf = []');
   await page.evaluate('window.__keepScrolling(1500)');
+  // Sample the full 1.5-second scroll workload before measuring the next phase.
   await page.waitForTimeout(1600);
   await settle(page);
   const frames = await page.evaluate('window.__frames(1000)');

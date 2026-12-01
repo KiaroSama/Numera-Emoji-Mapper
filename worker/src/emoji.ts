@@ -1,9 +1,7 @@
 /**
  * Pulling premium custom-emoji ids out of an update.
  *
- * A faithful port of `emoji_bot.extract_custom_emoji_ids`. The behaviour here
- * is not obvious and was learned the hard way, so it is restated rather than
- * left implicit:
+ * Keep these rules in sync with the native bot's `bot_payloads::extract`:
  *
  *  - order is the order the emoji appear, across the whole message;
  *  - each real id is listed once, however many times it repeats;
@@ -67,7 +65,7 @@ export function extractCustomEmojiIds(message: TgMessage): string[] {
  * is worse than ignoring it. Newline, comma, "comma space" and a bare single
  * id all parse; they are the shapes people actually paste.
  *
- * Kept in step with `emoji_bot.parse_id_list`.
+ * Keep this in sync with the native bot's `bot_payloads::typed`.
  */
 const ID_LIST = /^\d{15,25}(?:[\s,;]+\d{15,25})*$/;
 const ID_SEP = /[\s,;]+/;

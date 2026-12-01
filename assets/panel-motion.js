@@ -238,6 +238,8 @@ addEventListener('scroll', ()=>{
 // which is the lightest the grid can be; the observer stops swapping so it
 // cannot undo the freeze behind your back.
 let ANIM_ON = prefs.get('animOn', '1') !== '0';
+rmQuery.addEventListener('change',e=>{ RM=e.matches; applyAnim(); });
+
 function applyAnim(){
   const btn = document.getElementById('anim');
   btn.setAttribute('aria-pressed', ANIM_ON ? 'true' : 'false');

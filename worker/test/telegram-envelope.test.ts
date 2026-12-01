@@ -93,9 +93,8 @@ describe("malformed API success is never published as success", () => {
     expect(response.status).toBe(502);
     expect(await response.json()).toMatchObject({ ok: false });
     expect(outgoing).toHaveBeenCalledTimes(1);
-    const logs = output.mock.calls.flat().join("\n");
-    expect(logs).toContain("🔴 ERROR · publish");
-    expect(logs).not.toContain("🟢 Pack announced");
+    const records = output.mock.calls.map(([line]) => JSON.parse(line));
+    expect(records).toEqual([expect.objectContaining({ bot, event: "publish", level: "ERROR" })]);
   });
 
   it.each(["general", "coin"])("does not tell a %s user that a malformed lookup proves an unknown id", async bot => {
