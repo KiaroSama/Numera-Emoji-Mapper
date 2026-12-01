@@ -287,8 +287,24 @@ body.compact .glyph,body.compact .lbl,body.compact .sub{display:none}
    rows now and can wrap, so a fixed offset would slide the banner under it. */
 #alert{position:sticky;top:60px;z-index:6;display:none;margin:0;padding:12px 20px;
   background:#3b0d16;border-bottom:1px solid #7f1d33;color:#ffd7de;font-size:14px;
-  display:none;align-items:center;gap:12px}
-#alert.show{display:flex}
+  align-items:center;gap:12px}
+#alert.show{display:flex;flex-wrap:wrap}
+/* The focus ring marks the card that receives keyboard commands. */
+.card:focus-visible,#filterSearch:focus-visible{outline:2px solid var(--neon2);outline-offset:2px}
+#filters{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+@media (max-width:700px){
+  header{position:static;grid-template-columns:minmax(0,1fr) auto;padding:10px}
+  header .actions{grid-column:1/-1;grid-row:2}
+  .hright{grid-column:2;grid-row:1}
+  h1{white-space:normal}
+}
+#filters input{font:inherit;color:var(--txt);background:var(--panel);border:1px solid var(--line);
+  border-radius:10px;padding:8px;min-height:44px;min-width:0;max-width:100%}
+#filters button{min-height:44px;min-width:44px}
+#filters [role=group]{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
+#filters button[aria-pressed=true]{border-color:var(--neon2);text-decoration:underline}
+#filterReorder{color:var(--txt);border-left:2px solid var(--neon2);padding-left:6px}
+#filterEmpty{padding:0 20px}
 #alert b{color:#ff8fa3}
 #alert button{background:#7f1d33;border-color:#a3213f;color:#ffe4ea}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(40px);
@@ -308,38 +324,57 @@ body.compact .glyph,body.compact .lbl,body.compact .sub{display:none}
     <h1>Numera Emoji Mapper <span class="dot">●</span> Curate</h1>
   </div>
   <div class="actions">
-    <button id="undo" title="Undo the last reorder or selection change (Ctrl+Z)" disabled>&#8630; Undo</button>
-    <button id="redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)" disabled>Redo &#8631;</button>
-    <button id="resetAll" title="Restore order, holds, selection and view settings from the last successful Save">Reset all</button>
-    <button id="importDraft" title="Load an exported draft back into the grid. Nothing is saved until you press Save.">Import draft</button>
+    <button type="button" id="undo" title="Undo the last reorder or selection change (Ctrl+Z)" disabled>&#8630; Undo</button>
+    <button type="button" id="redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)" disabled>Redo &#8631;</button>
+    <button type="button" id="resetAll" title="Restore order, holds, selection and view settings from the last successful Save">Reset all</button>
+    <button type="button" id="importDraft" title="Load an exported draft back into the grid. Nothing is saved until you press Save.">Import draft</button>
     <input id="draftFile" type="file" accept="application/json,.json" hidden>
     <span class="sep"></span>
-    <button id="top" title="Jump to the first card">&#8593; Top</button>
-    <button id="bot" title="Jump to the last card">&#8595; Bottom</button>
+    <button type="button" id="top" title="Jump to the first card">&#8593; Top</button>
+    <button type="button" id="bot" title="Jump to the last card">&#8595; Bottom</button>
     <span class="sep"></span>
-    <button id="zoomOut" title="Zoom out: smaller cards, more emoji per screen (Ctrl+wheel down, Ctrl+minus)">&#8722;</button>
-    <input id="zoomReset" type="text" inputmode="numeric" value="100%" autocomplete="off"
+    <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out: smaller cards, more emoji per screen (Ctrl+wheel down, Ctrl+minus)">&#8722;</button>
+    <input id="zoomReset" aria-label="Zoom percentage" type="text" inputmode="numeric" value="100%" autocomplete="off"
            title="Type a zoom percentage and press Enter. Double-click resets to 100% (Ctrl+0).">
-    <button id="zoomIn" title="Zoom in: bigger cards (Ctrl+wheel up, Ctrl+plus)">+</button>
+    <button type="button" id="zoomIn" aria-label="Zoom in" title="Zoom in: bigger cards (Ctrl+wheel up, Ctrl+plus)">+</button>
     <span class="sep"></span>
-    <button id="all">Select all</button>
-    <button id="none">Deselect all</button>
-    <button id="inv">Invert</button>
-    <button id="bg" title="Switch preview backdrop so black / hollow / faint emoji are visible">Backdrop: Checker</button>
-    <button id="anim" class="switch" aria-pressed="true" title="Freeze every animation on their first frame. The lightest the panel gets -- nothing is decoding."><span class="knob"></span><span id="animLabel">Animation: On</span></button>
-    <button id="animHover" class="switch" aria-pressed="false" title="Keep every card still until you hover or focus it. Lightest interactive mode for sorting."><span class="knob"></span><span id="animHoverLabel">Hover only: Off</span></button>
-    <button id="animAll" class="switch" aria-pressed="false" title="Animate every visible card instead of the 24 nearest the centre. Heavier."><span class="knob"></span><span id="animAllLabel">All visible: Off</span></button>
-    <button id="videoReal" class="switch" aria-pressed="false" title="Play the original video files instead of light previews. Heavier."><span class="knob"></span><span id="videoRealLabel">Real video: Off</span></button>
-    <button id="selmode" class="switch" aria-pressed="false" title="Pick several emoji and move them together. Drag from a pick box to select a run; drag a picked card to carry the whole set."><span class="knob"></span><span id="selLabel">Selection: Off</span></button>
-    <button id="toHold" title="Move every picked emoji to the holding area (excluded from the next publish, kept for later)">&#8594; Hold</button>
+    <button type="button" id="all">Select all</button>
+    <button type="button" id="none">Deselect all</button>
+    <button type="button" id="inv">Invert</button>
+    <button type="button" id="bg" title="Switch preview backdrop so black / hollow / faint emoji are visible">Backdrop: Checker</button>
+    <button type="button" id="anim" class="switch" aria-pressed="true" title="Freeze every animation on their first frame. The lightest the panel gets -- nothing is decoding."><span class="knob"></span><span id="animLabel">Animation: On</span></button>
+    <button type="button" id="animHover" class="switch" aria-pressed="false" title="Keep every card still until you hover or focus it. Lightest interactive mode for sorting."><span class="knob"></span><span id="animHoverLabel">Hover only: Off</span></button>
+    <button type="button" id="animAll" class="switch" aria-pressed="false" title="Animate every visible card instead of the 24 nearest the centre. Heavier."><span class="knob"></span><span id="animAllLabel">All visible: Off</span></button>
+    <button type="button" id="videoReal" class="switch" aria-pressed="false" title="Play the original video files instead of light previews. Heavier."><span class="knob"></span><span id="videoRealLabel">Real video: Off</span></button>
+    <button type="button" id="selmode" class="switch" aria-pressed="false" title="Pick several emoji and move them together. Drag from a pick box to select a run; drag a picked card to carry the whole set."><span class="knob"></span><span id="selLabel">Selection: Off</span></button>
+    <button type="button" id="toHold" title="Move every picked emoji to the holding area (excluded from the next publish, kept for later)">&#8594; Hold</button>
   </div>
-  <div class="hright"><button id="save" class="primary">Save selection</button></div>
+  <div class="hright"><button type="button" id="save" class="primary">Save selection</button></div>
   <div class="status count"><b id="selCount">0</b>&nbsp;/ <span id="totCount">0</span> selected
     <span class="hint">· click = toggle · drag = reorder · click the id = copy · Ctrl+wheel = zoom</span>
     <span id="hiddenNote" class="hint"></span>
     <span id="staleNote" class="warn"></span>
     <span id="capWarn" class="warn" style="display:none"></span>
     <span id="dragTarget" class="drag-target" aria-live="polite" hidden></span>
+  </div>
+  <div id="filters" role="search" aria-label="Filter catalog emoji">
+    <label for="filterSearch">Search emoji</label>
+    <input id="filterSearch" type="search" autocomplete="off" aria-keyshortcuts="/">
+    <div role="group" aria-label="Format">
+      <button type="button" data-filter="format" value="all" aria-pressed="true">All</button>
+      <button type="button" data-filter="format" value="webp" aria-pressed="false">WEBP</button>
+      <button type="button" data-filter="format" value="tgs" aria-pressed="false">TGS</button>
+      <button type="button" data-filter="format" value="webm" aria-pressed="false">WEBM</button>
+    </div>
+    <div role="group" aria-label="Status">
+      <button type="button" data-filter="status" value="all" aria-pressed="true">All</button>
+      <button type="button" data-filter="status" value="included" aria-pressed="false">Included</button>
+      <button type="button" data-filter="status" value="excluded" aria-pressed="false">Excluded</button>
+      <button type="button" data-filter="status" value="holding" aria-pressed="false">In Holding</button>
+    </div>
+    <span id="filterCount" role="status"></span>
+    <span id="filterReorder" hidden>Clear filters to reorder</span>
+    <button id="filterReset" type="button" aria-keyshortcuts="Escape" disabled>Reset filters</button>
   </div>
   <div id="holding">
     <span class="htitle">Holding (<b id="holdCount">0</b>) — drag an emoji here to park it; drag a parked one out to place it in a pack</span>
@@ -348,16 +383,17 @@ body.compact .glyph,body.compact .lbl,body.compact .sub{display:none}
   </div>
 </header>
 <div id="alert" role="alert" aria-live="assertive"></div>
+<p id="filterEmpty" hidden>No emoji match these filters.</p>
 <div class="grid" id="grid"><div class="spacer" id="padTop"></div><div class="spacer" id="padBot"></div></div>
 <div id="park" aria-hidden="true"></div>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <script id="items-data" type="application/json">__ITEMS__</script>
 <script>
 // Catalog labels are attacker-influenced (they come from downloaded packs), so
 // item data is parsed from an inert JSON block and only ever written to the DOM
 // with textContent -- never interpolated into markup. The per-run values the
 // server knows are the only thing this inline block carries; the behaviour
-// lives in the two scripts below, versioned by their content so an edited
+// lives in the scripts below, versioned by their content so an edited
 // script can never be served stale out of the immutable cache.
 const TOKEN = "__TOKEN__";
 const PREVIEW_TIERS = __PREVIEW_TIERS__;
@@ -372,4 +408,5 @@ const PER_SET = __PER_SET__;
 <script src="/static/panel-actions.js?v=__ASSET_VER__"></script>
 <script src="/static/panel-holding.js?v=__ASSET_VER__"></script>
 <script src="/static/panel-draft.js?v=__ASSET_VER__"></script>
+<script src="/static/panel-filter.js?v=__ASSET_VER__"></script>
 </body></html>

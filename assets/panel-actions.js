@@ -4,7 +4,7 @@
 // panel-grid.js, which owns ITEMS, the row model and the mounted cards.
 'use strict';
 
-let lastIdx = null;
+let lastClickKey = null;
 
 function setAll(fn){ remember();
   setIncludedMany(ITEMS.filter(it=>!it.isLogo).map(it=>[it, fn(it)]));
@@ -24,7 +24,7 @@ let selMode = false;
 function markPicked(key, on){
   on ? picked.add(key) : picked.delete(key);
   const node = cards.get(key);        // unmounted cards pick up the class on mount
-  if(node) node.classList.toggle('picked', on);
+  if(node){ node.classList.toggle('picked', on); if(selMode) node.setAttribute('aria-pressed', String(on)); }
 }
 function clearPicked(){ for(const k of [...picked]) markPicked(k, false); paintSelLabel(); }
 function paintSelLabel(){
@@ -40,6 +40,7 @@ document.getElementById('selmode').addEventListener('click', ()=>{
   // Leaving the mode drops the picks: a hidden selection that still moves cards
   // on the next drag is the worst version of this feature.
   if(!selMode) clearPicked(); else paintSelLabel();
+  relayout();
 });
 
 // Drag ACROSS the pick boxes to take a run. Pointer events, not HTML5 drag:
@@ -54,8 +55,9 @@ grid.addEventListener('pointerdown', e=>{
   const box = e.target.closest('.pick'); if(!box) return;
   const card = box.closest('.card');
   const i = ITEMS.findIndex(x=>x.key===card.dataset.key);
-  if(i < 0 || ITEMS[i].isLogo) return;
+  if(i < 0 || ITEMS[i].isLogo || !ITEMS[i].included) return;
   e.preventDefault();
+  if(filtersActive()){ pickCardAt(i, false); return; }
   remember();
   const anchor = ITEMS.findIndex(x=>x.key===lastPick && x.included);
   paintFrom = e.shiftKey && anchor >= 0 ? anchor : i;
@@ -69,7 +71,7 @@ grid.addEventListener('pointerdown', e=>{
   try{ box.setPointerCapture(e.pointerId); }catch(_){}
 });
 grid.addEventListener('pointermove', e=>{
-  if(paintFrom === null) return;
+  if(paintFrom === null || filtersActive()) return;
   const under = document.elementFromPoint(e.clientX, e.clientY);
   const card = under && under.closest && under.closest('.card');
   if(!card) return;
@@ -113,33 +115,34 @@ function pickCardAt(i, shift){
 }
 
 grid.addEventListener('click',e=>{
+  if(!(e.target instanceof Element)) return;
   // Copying must not also toggle the card: the label sits inside it, so this
   // has to run first and stop there.
   const cp = e.target.closest('.copyable');
   if(cp){ e.stopPropagation(); copyText(cp.dataset.copy); return; }
   const card = e.target.closest('.card'); if(!card) return;
-  const i = ITEMS.findIndex(x=>x.key===card.dataset.key);
-  if(i < 0 || ITEMS[i].isLogo) return;   // preview-only card: not toggleable
-  // In selection mode the grid is for arranging only -- a stray click must not
-  // quietly drop an emoji from the pack -- so the click PICKS instead. It used
-  // to do nothing at all here, which left the 17px pick box as the only way to
-  // select on a 140px card.
-  if(selMode){
-    // The box owns its own click: its `pointerdown` has already toggled, and
-    // acting on both would toggle twice and net to zero.
-    if(!e.target.closest('.pick')) pickCardAt(i, e.shiftKey);
-    return;
-  }
+  // The pick box already toggled on pointerdown.
+  if(selMode && e.target.closest('.pick')) return;
+  toggleGridCard(card.dataset.key, e.shiftKey);
+});
+
+function toggleGridCard(key, shift){
+  const i = ITEMS.findIndex(x=>x.key===key);
+  if(i < 0 || ITEMS[i].isLogo) return;
+  // A filtered range would include items the operator cannot see.
+  const range = shift && !filtersActive();
+  if(selMode && ITEMS[i].included){ pickCardAt(i, range); return; }
   remember();
-  if(e.shiftKey && lastIdx!==null){
-    const [a,b]=[Math.min(lastIdx,i),Math.max(lastIdx,i)];
+  const anchor = range && lastClickKey !== null ? ITEMS.findIndex(x=>x.key===lastClickKey) : -1;
+  if(anchor >= 0){
+    const [a,b]=[Math.min(anchor,i),Math.max(anchor,i)];
     const val = !ITEMS[i].included;
     for(let k=a;k<=b;k++){ if(ITEMS[k].isLogo) continue; setIncluded(ITEMS[k], val); }
   } else {
     setIncluded(ITEMS[i], !ITEMS[i].included);
   }
-  lastIdx=i; relayout(); updateCount(); markSelDirty();
-});
+  lastClickKey=ITEMS[i].key; relayout(); updateCount(); markSelDirty();
+}
 
 // Plain document scrolling, NOT scrollIntoView. scrollIntoView aligns the
 // element with the top of the VIEWPORT, which is behind the sticky header, so
@@ -201,15 +204,23 @@ async function copyText(text){
   toast(ok ? 'Copied ' + text : 'Could not copy — select and copy manually');
 }
 
-function toast(msg){const t=document.getElementById('toast');t.textContent=msg;
-  t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600);}
+let toastTimer;
+function toast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg;
+  clearTimeout(toastTimer);
+  t.classList.add('show');
+  toastTimer=setTimeout(()=>t.classList.remove('show'),2600);
+}
 
-// --- boot ----------------------------------------------------------------
-applyBg(prefs.get('emojiBg', 'checker'));
-loadZoom();
-measure();
-relayout();
-updateCount();
-markSelDirty();   // the page loads showing exactly what the server has
-applyAnim();
-observeLayout();  // after everything render() needs has loaded
+function bootPanel(){
+  applyBg(prefs.get('emojiBg', 'checker'));
+  loadZoom();
+  measure();
+  relayout();
+  updateCount();
+  markSelDirty();
+  applyAnim();
+  observeLayout();
+  savedSnapshot=snapshot();
+}

@@ -6,7 +6,7 @@
  *   POST /tg/coin      Telegram webhook for @YourCoinEmojiBot
  *   POST /publish      Local publisher announcing finished packs
  *   POST /log-test     Authenticated log-channel connectivity check
- *   GET  /health       Liveness and boolean sink readiness (no secrets)
+ *   GET, HEAD /health       Liveness and boolean sink readiness (no secrets)
  */
 
 import { parseAdmins, parseChannels, verifyBearer, verifyWebhook } from "./auth";
@@ -35,7 +35,7 @@ function isUpdateEnvelope(value: unknown): value is TgUpdate {
 async function onWebhook(request: Request, env: Env, ctx: ExecutionContext,
                          bot: BotName): Promise<Response> {
   const { token, secret } = botConfig(env, bot);
-  if (!verifyWebhook(request, secret)) {
+  if (!(await verifyWebhook(request, secret))) {
     // Keep external webhook-secret mismatches out of D1 and the Telegram channel
     // so internet scanners cannot flood the channel or spend daily D1 writes.
     ctx.waitUntil(log(env, {
@@ -81,8 +81,8 @@ async function onWebhook(request: Request, env: Env, ctx: ExecutionContext,
     );
     if (res.outcome !== LOG_ECHO) {
       // Routine webhook handling stays out of D1 to protect daily write quotas,
-      // while important events (denials, lookups, greetings, channel forwards)
-      // flow to the Telegram log channel through `isImportantLogEvent`.
+      // and group denials stay in Workers Logs to leave channel room for alerts.
+      const groupDenial = res.outcome === "denied:group" || res.outcome === "denied:supergroup";
       ctx.waitUntil(log(env, {
         bot,
         level: res.level,
@@ -90,6 +90,7 @@ async function onWebhook(request: Request, env: Env, ctx: ExecutionContext,
         detail: `update ${update.update_id}: ${res.outcome}`,
         fields: res.fields,
         store: false,
+        toChannel: groupDenial ? false : undefined,
       }));
     }
   } catch (err) {
@@ -106,7 +107,7 @@ async function onWebhook(request: Request, env: Env, ctx: ExecutionContext,
 
 async function onPublish(request: Request, env: Env,
                          ctx: ExecutionContext): Promise<Response> {
-  if (!verifyBearer(request, env.PUBLISH_SECRET)) {
+  if (!(await verifyBearer(request, env.PUBLISH_SECRET))) {
     return new Response("unauthorized", {
       status: 401,
       headers: { "WWW-Authenticate": "Bearer" },
@@ -166,7 +167,7 @@ async function onPublish(request: Request, env: Env,
 }
 
 async function onLogTest(request: Request, env: Env): Promise<Response> {
-  if (!verifyBearer(request, env.PUBLISH_SECRET)) {
+  if (!(await verifyBearer(request, env.PUBLISH_SECRET))) {
     return new Response("unauthorized", {
       status: 401,
       headers: { "WWW-Authenticate": "Bearer" },
@@ -231,16 +232,23 @@ async function onLogTest(request: Request, env: Env): Promise<Response> {
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-    if (request.method === "GET" && url.pathname === "/health") {
-      return Response.json({
+    if (url.pathname === "/health") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return new Response("method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+      }
+      const health = Response.json({
         ok: true,
         log_db: Boolean(env.DB),
         log_channel: Boolean(normalizeChatId(env.LOG_CHAT_ID)),
         pack_links: Boolean(normalizeChatId(env.PACK_LINKS_CHAT_ID)),
       });
+      return request.method === "HEAD" ? new Response(null, { headers: health.headers }) : health;
+    }
+    if (!["/tg/general", "/tg/coin", "/publish", "/log-test"].includes(url.pathname)) {
+      return new Response("not found", { status: 404 });
     }
     if (request.method !== "POST") {
-      return new Response("method not allowed", { status: 405 });
+      return new Response("method not allowed", { status: 405, headers: { Allow: "POST" } });
     }
     switch (url.pathname) {
       case "/tg/general": return onWebhook(request, env, ctx, "general");

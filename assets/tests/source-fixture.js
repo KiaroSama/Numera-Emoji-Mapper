@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const ASSET_DIR = resolve(ROOT, 'assets');
 export const PAGE = readFileSync(resolve(ASSET_DIR, 'panel.html'), 'utf8');
-export const SCRIPT = ['grid', 'motion', 'save', 'drag', 'actions', 'holding', 'draft']
+export const SCRIPT = ['grid', 'motion', 'save', 'drag', 'actions', 'holding', 'draft', 'filter']
   .map(name => readFileSync(resolve(ASSET_DIR, `panel-${name}.js`), 'utf8')).join('\n');
 // Read the production handler's injected cap rather than assert a test-owned constant.
 const handlerPath = ['runtime/src/panel_http.rs', 'native/src/panel_http.rs']

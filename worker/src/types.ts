@@ -87,7 +87,7 @@ export interface PublishedPack {
   name: string;
   /** Human title shown in the announcement. */
   title?: string;
-  /** static | video | animated -- optional, only used for grouping the text. */
+  /** Optional wire field (typically static, video, or animated); not rendered in announcements. */
   format?: string;
   /** How many emoji the set holds, when the builder knows it. */
   count?: number;

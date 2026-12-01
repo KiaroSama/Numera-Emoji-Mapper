@@ -11,25 +11,32 @@
 
 import { normalizeChatId } from "./logging";
 
-/** Constant-time string compare so a wrong secret cannot leak byte by byte. */
-function timingSafeEqual(a: string, b: string): boolean {
-  const ab = new TextEncoder().encode(a);
-  const bb = new TextEncoder().encode(b);
-  if (ab.length !== bb.length) return false;
+/** Compare fixed-length digests so equality does not branch on the secret length. */
+async function timingSafeEqual(a: string, b: string): Promise<boolean> {
+  const encoder = new TextEncoder();
+  const [ab, bb] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(a)),
+    crypto.subtle.digest("SHA-256", encoder.encode(b)),
+  ]);
+  if (typeof crypto.subtle.timingSafeEqual === "function") {
+    return crypto.subtle.timingSafeEqual(ab, bb);
+  }
+  // Node's Web Crypto in the unit harness lacks the Workers extension.
+  const left = new Uint8Array(ab), right = new Uint8Array(bb);
   let diff = 0;
-  for (let i = 0; i < ab.length; i++) diff |= ab[i] ^ bb[i];
+  for (let i = 0; i < left.length; i++) diff |= left[i] ^ right[i];
   return diff === 0;
 }
 
 /** True when the request carries the secret Telegram sends on webhook delivery. */
-export function verifyWebhook(request: Request, expected: string | undefined): boolean {
+export async function verifyWebhook(request: Request, expected: string | undefined): Promise<boolean> {
   if (!expected) return false;
   const got = request.headers.get("X-Telegram-Bot-Api-Secret-Token");
   return got !== null && timingSafeEqual(got, expected);
 }
 
 /** Bearer check for the local publisher and diagnostic endpoints. */
-export function verifyBearer(request: Request, expected: string | undefined): boolean {
+export async function verifyBearer(request: Request, expected: string | undefined): Promise<boolean> {
   if (!expected) return false;
   const header = request.headers.get("Authorization") ?? "";
   const prefix = /^Bearer +/i.exec(header);

@@ -16,7 +16,8 @@ const grid = document.getElementById('grid');
 const padTop = document.getElementById('padTop');
 const padBot = document.getElementById('padBot');
 const park = document.getElementById('park');
-const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const rmQuery = matchMedia('(prefers-reduced-motion: reduce)');
+let RM = rmQuery.matches;
 const cards = new Map();      // key -> card element, MOUNTED cards only
 const picked = new Set();     // selection mode: keys that move together
 const carried = new Set();    // keys the drag in progress is moving
@@ -141,7 +142,11 @@ function makeCard(it){
   const card = el('div', it.isLogo ? 'card logo'
     : 'card fmt-' + it.fmt + ' ' + (it.included ? 'on' : 'off'));
   card.dataset.key = it.key;
-  if(!it.isLogo) card.draggable = true;
+  if(!it.isLogo){
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    card.setAttribute('aria-label', it.label || it.emoji || it.key);
+  }
   // One flex column, not three absolutely-positioned corners: a column cannot
   // overlap by construction. Number first, format under it, per owner request.
   const hdr = el('div','hdr');
@@ -261,14 +266,21 @@ function layoutRows(){
   setVar('--sepH', G.sepH + 'px');
   setVar('--z', zoom);
 
-  const {starts, logo} = packStarts();
+  const filtered = filtersActive();
+  const {starts, logo} = filtered ? {starts:[], logo:null} : packStarts();
   const sepAt = new Map();           // item index -> the marker that precedes it
   const visible = [];
+  let visibleCount = 0;
   displayPos = new Array(ITEMS.length);
   for(let i = 0; i < ITEMS.length; i++){
-    if(ITEMS[i].included || ITEMS[i].isLogo) visible.push(i);
+    const it = ITEMS[i];
+    if(filtered ? matchesFilters(it) : it.included || it.isLogo){
+      visible.push(i);
+      if(!it.isLogo) visibleCount++;
+    }
     displayPos[i] = visible.length;
   }
+  updateFilterCount(visibleCount);
   // Only when there is more than one -- a single pack needs no divider.
   if(starts.length >= 2){
     for(let p = 0; p < starts.length; p++){
@@ -369,6 +381,12 @@ function mount(k){
       if(animIO) animIO.observe(n);
       if(n.dataset.play){ if(videoIO) videoIO.observe(n); else attachVideo(n, true); }
     }
+  }
+  if(!it.isLogo){
+    const draggable = !filtersActive();
+    if(c.draggable !== draggable) c.draggable = draggable;
+    const pressed = String(selMode && it.included ? picked.has(it.key) : it.included);
+    if(c.getAttribute('aria-pressed') !== pressed) c.setAttribute('aria-pressed', pressed);
   }
   c.classList.toggle('picked', picked.has(it.key));
   c.classList.toggle('drag', carried.has(it.key));

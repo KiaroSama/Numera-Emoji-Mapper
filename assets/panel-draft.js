@@ -1,5 +1,5 @@
 // panel-draft.js -- a draft of the arrangement, out to a file and back in.
-// Loaded last: it only uses snapshot()/applySnapshot()/remember() from
+// It uses snapshot()/applySnapshot()/remember() from
 // panel-holding.js and toast() from panel-actions.js, at click time.
 
 // A refused Save tells the owner to "export the draft and reload". Exporting
@@ -9,7 +9,7 @@ function exportDraft(){
   const blob=new Blob([JSON.stringify({version:1,snapshot:snapshot()},null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob), a=el('a');
   a.href=url;a.download='numera-emoji-mapper-draft.json';a.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 
 // Validate fields consumed by mergeDraft before remembering or applying state.
@@ -85,6 +85,10 @@ draftFile.addEventListener('change',()=>{
   reader.onload=()=>{
     try{ importDraft(String(reader.result)); }
     finally{ draftFile.value=''; }
+  };
+  reader.onerror=reader.onabort=()=>{
+    draftFile.value='';
+    toast('Could not read the draft file.');
   };
   reader.readAsText(file);
 });

@@ -149,6 +149,51 @@ function normalizeTelegramHandle(value: unknown, env?: Partial<Env>): { key: str
   return { key: `@${bare.toLowerCase()}`, text: redactHandle(value, bare, value.length - raw.length + at, env) };
 }
 
+function safeFieldString(value: unknown): string {
+  try {
+    return (typeof value === "object" ? JSON.stringify(value) : String(value)) ?? "[unserializable]";
+  } catch {
+    return "[unserializable]";
+  }
+}
+
+function isLogField(key: string): boolean {
+  return !NOISE_FIELDS.has(key) && (!TEXT_FIELD_RE.test(key) || key === "error_message");
+}
+
+function diagnosticFields(fields: LogEntry["fields"], env: Env): Record<string, string | number | boolean> {
+  const entries: Array<[string, string | number | boolean]> = [];
+  for (const [key, value] of Object.entries(fields ?? {})) {
+    if (!isLogField(key) || value === null || value === undefined || value === "") continue;
+    let text = safeFieldString(value);
+    if (key === "user_name" && typeof value === "string") {
+      text = truncatePlain(redactDisplayName(value, env), 48);
+    } else if (key === "username" || key.endsWith("_username")) {
+      text = normalizeTelegramHandle(value, env)?.text ?? sanitise(text, env);
+    } else {
+      text = sanitise(text, env);
+    }
+    const cap = DETAIL_FIELD_RE.test(key) ? MAX_DETAIL_FIELD_CHARS : MAX_FIELD_CHARS;
+    const cleanKey = truncatePlain(sanitise(key, env), MAX_FIELD_CHARS);
+    entries.push([cleanKey, (typeof value === "number" || typeof value === "boolean")
+      && text === String(value) ? value : truncatePlain(text, cap)]);
+    if (entries.length >= MAX_FIELDS) break;
+  }
+  return Object.fromEntries(entries);
+}
+
+function writeConsole(env: Env, e: LogEntry, atMs: number, sink: "log" | "error"): void {
+  try {
+    const json = JSON.stringify({ ts: new Date(atMs).toISOString(), level: e.level,
+      bot: sanitise(e.bot, env), event: sanitise(e.event, env),
+      detail: e.detail ? redact(e.detail, env) : null, fields: diagnosticFields(e.fields, env),
+    });
+    console[sink](json);
+  } catch {
+    // Console or malformed diagnostic metadata must not break the other sinks.
+  }
+}
+
 export function redact(s: string, env?: Partial<Env>): string {
   const out = sanitise(s, env);
   if (out.length <= DETAIL_LIMIT) return out;
@@ -187,7 +232,7 @@ export function formatLine(e: LogEntry, atMs: number = Date.now(),
   const titleText = e.level === "INFO"
     ? `${logChannelEmoji(e.level, e.event)} ${CHANNEL_EVENT_TITLES[e.event] ?? e.event}`
     : `${LEVEL_MARKER[e.level]} · ${e.event}`;
-  const headerLine = `<b>${escapeHtml(truncatePlain(titleText, 120))}</b>`;
+  const headerLine = `<b>${escapeHtml(truncatePlain(sanitise(titleText, env), 120))}</b>`;
   const footerLine = escapeHtml(`🕒 ${utcStamp(atMs)}`);
   const suppressedLine = suppressed > 0
     ? escapeHtml(`(+${suppressed} suppressed by rate limit)`)
@@ -226,14 +271,13 @@ export function formatLine(e: LogEntry, atMs: number = Date.now(),
   const entries: Array<[string, string, string[]]> = [["bot", sanitise(e.bot, env), []]];
   let omitted = false;
   for (const [key, value] of Object.entries(rawFields)) {
-    if (NOISE_FIELDS.has(key) || foldedFields.has(key)
-        || (TEXT_FIELD_RE.test(key) && key !== "error_message")) continue;
+    if (!isLogField(key) || foldedFields.has(key)) continue;
     if (value === null || value === undefined || value === "") continue;
     if (entries.length >= MAX_FIELDS + 1) {
       omitted = true;
       break;
     }
-    const raw = sanitise(typeof value === "object" ? JSON.stringify(value) : String(value), env);
+    const raw = sanitise(safeFieldString(value), env);
     const cap = DETAIL_FIELD_RE.test(key) ? MAX_DETAIL_FIELD_CHARS : MAX_FIELD_CHARS;
     const handles = new Map<string, string>();
     if (!NON_ID_FIELD_RE.test(key)) {
@@ -256,7 +300,7 @@ export function formatLine(e: LogEntry, atMs: number = Date.now(),
   const tailBudget = 1 + footerLine.length + (suppressedLine ? 1 + suppressedLine.length : 0) + 2;
   let used = headerLine.length;
   for (const [key, rendered, handles] of entries) {
-    const escapedKey = escapeHtml(key);
+    const escapedKey = escapeHtml(sanitise(key, env));
     const prefix = `${escapedKey}: <code>`;
     const suffix = "</code>"
       + handles.map((h) => ` (${escapeHtml(h)})`).join("");
@@ -296,9 +340,17 @@ const rate = { windowStartMs: 0, sentInWindow: 0, suppressed: 0 };
 
 async function writeToD1(env: Env, e: LogEntry): Promise<void> {
   if (!env.DB) return;
-  const detail = e.detail ? redact(e.detail, env) : null;
+  const fields = Object.entries(diagnosticFields(e.fields, env))
+    .map(([key, value]) => `${key}=${JSON.stringify(value)}`).join(" ");
+  const message = e.detail ? sanitise(e.detail, env) : "";
+  const suffix = fields ? `${message ? " | " : ""}${fields}` : "";
+  const boundedSuffix = clampText(suffix, DETAIL_LIMIT);
+  const available = DETAIL_LIMIT - boundedSuffix.length;
+  const head = message.length > available && available > 0
+    ? truncatePlain(message, available - 1) : clampText(message, available);
+  const detail = (head + boundedSuffix) || null;
   const written = await env.DB.prepare(INSERT_SQL)
-    .bind(Date.now(), e.bot, e.level, e.event, detail)
+    .bind(Date.now(), sanitise(e.bot, env), e.level, sanitise(e.event, env), detail)
     .run();
   const id = Number(written?.meta?.last_row_id ?? 0);
   if (id > LOG_ROWS_CAP && id % EVICT_EVERY === 0) {
@@ -323,11 +375,18 @@ async function writeToChannel(env: Env, e: LogEntry, atMs: number): Promise<void
   rate.sentInWindow += 1;
   const carried = rate.suppressed;
   rate.suppressed = 0;
-  const tg = Telegram.forWorker(token, env);
-  await tg.sendMessage(chat, formatLine(e, atMs, carried, env), {
-    parse_mode: "HTML",
-    disable_web_page_preview: true,
-  });
+  const windowStart = rate.windowStartMs;
+  try {
+    const tg = Telegram.forWorker(token, env);
+    await tg.sendMessage(chat, formatLine(e, atMs, carried, env), {
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+    });
+  } catch (error) {
+    rate.suppressed += carried;
+    if (rate.windowStartMs === windowStart) rate.sentInWindow -= 1;
+    throw error;
+  }
 }
 
 /**
@@ -352,24 +411,19 @@ export async function sendLogChannelDirect(env: Env, e: LogEntry): Promise<numbe
  * Record one log event. Hand the returned promise to `ctx.waitUntil()` so
  * webhook responses never block on D1 or Telegram delivery. Never rejects.
  */
-export function log(env: Env, e: LogEntry): Promise<void> {
+export async function log(env: Env, e: LogEntry): Promise<void> {
   const atMs = Date.now();
-  console.log(formatLine(e, atMs, 0, env));
+  writeConsole(env, e, atMs, "log");
   const store = e.store ?? e.level !== "INFO";
   const toChannel = e.toChannel ?? isImportantLogEvent(e.level, e.event);
   const jobs: Promise<void>[] = [];
   if (store) jobs.push(writeToD1(env, e));
   if (toChannel) jobs.push(writeToChannel(env, e, atMs));
-  return Promise.allSettled(jobs).then((results) => {
-    for (const r of results) {
-      if (r.status === "rejected") {
-        console.error(formatLine({
-          bot: e.bot,
-          level: "ERROR",
-          event: "log-sink",
-          detail: errText(r.reason, env),
-        }, Date.now(), 0, env));
-      }
+  for (const result of await Promise.allSettled(jobs)) {
+    if (result.status === "rejected") {
+      let detail = "log sink failed";
+      try { detail = errText(result.reason, env); } catch { /* Keep the fallback. */ }
+      writeConsole(env, { bot: e.bot, level: "ERROR", event: "log-sink", detail }, Date.now(), "error");
     }
-  });
+  }
 }

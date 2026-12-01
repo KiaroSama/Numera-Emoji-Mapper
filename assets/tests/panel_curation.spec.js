@@ -1,18 +1,12 @@
 // Faithful real-browser scenarios; original class/method identity is retained.
 import assert from "node:assert/strict";
 import { test, expect, synth } from "./browser-fixture.js";
+import { open, held, ticks, FullTray, ToEnd, Import, holdFirst, ring, assertDraftVariants } from "./panel-curation-helpers.js";
 import { runDropCapacityScenarios, runUnholdCapacityScenarios } from "./fixtures/curation-capacity.js";
 import { runUnholdPlacementScenarios } from "./fixtures/curation-unhold.js";
 import { runForwardDestinationScenarios } from "./fixtures/curation-destination.js";
 test.use({ catalogSize: 4 });
 test.skip(process.env.NUMERA_EMOJI_MAPPER_NO_BROWSER_TESTS === '1', 'Explicit browser opt-out');
-
-async function open(panel, items, options) {
-  if (items === undefined) panel.reset();
-  const page = await panel.open(items, options);
-  page.setDefaultTimeout(5000);
-  return page;
-}
 
 test("test_panel_curation.CurationControls.test_toolbar_does_not_cover_brand_or_save_at_desktop_widths", async ({ panel }) => {
   let page = (await open(panel, synth(12)));
@@ -256,23 +250,12 @@ test("test_panel_curation.CurationControls.test_native_drag_history_and_unhold_r
   await runUnholdPlacementScenarios(panel, page, items, open);
 });
 
-async function held(panel, page, count = 5) {
-  (await page.click("#selmode"));
-  (await page.evaluate(n => holdKeys(new Set(ITEMS.filter(x=>!x.isLogo && x.included).slice(0, n).map(x=>x.key))), count));
-  (await page.waitForTimeout(200));
-  return page.locator("#holdCards .hcard");
-}
-
-async function ticks(panel, page) {
-  return (await page.evaluate("[...document.querySelectorAll('#holdCards .hcard')].map(c => getComputedStyle(c.querySelector('.pick'), '::after').content)"));
-}
-
 test("test_panel_curation.TheHoldTrayIsSelectableByHand.test_an_unselected_tick_is_empty_and_only_a_selected_one_shows_a_check", async ({ panel }) => {
   let page = (await open(panel, synth(12)));
   let cards = (await held(panel, page));
   assert.ok((await ticks(panel, page)).map(t => (t === "none")).every(Boolean), `a tick was drawn with nothing selected: ${(await ticks(panel, page))}`);
   (await cards.nth(1).locator("img").click());
-  (await page.waitForTimeout(150));
+  await expect(cards.nth(1)).toHaveClass(/\bpicked\b/);
   let drawn = (await ticks(panel, page)).map((value, index) => [index, value]).filter(([i, t]) => (t !== "none")).map(([i, t]) => i);
   assert.deepEqual(drawn, [1], "exactly the selected card shows a check");
 });
@@ -281,10 +264,10 @@ test("test_panel_curation.TheHoldTrayIsSelectableByHand.test_clicking_a_cards_fa
   let page = (await open(panel, synth(12)));
   let cards = (await held(panel, page));
   (await cards.nth(0).locator("img").click());
-  (await page.waitForTimeout(150));
+  await expect(page.locator("#holdCards .hcard.picked")).toHaveCount(1);
   assert.deepEqual((await page.evaluate("picked.size")), 1);
   (await cards.nth(3).locator("img").click({modifiers: ["Shift"]}));
-  (await page.waitForTimeout(150));
+  await expect(page.locator("#holdCards .hcard.picked")).toHaveCount(4);
   assert.deepEqual((await page.evaluate("picked.size")), 4, "Shift must take the whole inclusive range");
 });
 
@@ -292,7 +275,7 @@ test("test_panel_curation.TheHoldTrayIsSelectableByHand.test_one_click_on_the_bo
   let page = (await open(panel, synth(12)));
   let cards = (await held(panel, page));
   (await cards.nth(0).locator(".pick").click());
-  (await page.waitForTimeout(150));
+  await expect(page.locator("#holdCards .hcard.picked")).toHaveCount(1);
   assert.deepEqual((await page.evaluate("picked.size")), 1);
 });
 
@@ -301,10 +284,10 @@ test("test_panel_curation.TheHoldTrayIsSelectableByHand.test_unhold_does_not_dis
   let cards = (await held(panel, page));
   (await cards.nth(0).locator("img").click());
   (await cards.nth(2).locator("img").click());
-  (await page.waitForTimeout(150));
+  await expect(page.locator("#holdCards .hcard.picked")).toHaveCount(2);
   assert.deepEqual((await page.evaluate("picked.size")), 2);
   (await page.locator("#holdCards .hcard button").nth(4).click());
-  (await page.waitForTimeout(250));
+  await expect(page.locator("#holdCount")).toHaveText("4");
   assert.deepEqual((await page.evaluate("picked.size")), 2, "unholding an unpicked card changed the selection");
 });
 
@@ -312,9 +295,8 @@ test("test_panel_curation.TheHoldTrayIsSelectableByHand.test_outside_selection_m
   let page = (await open(panel, synth(12)));
   let cards = (await held(panel, page));
   (await page.click("#selmode"));
-  (await page.waitForTimeout(150));
+  await expect(page.locator("#selmode")).toHaveAttribute("aria-pressed", "false");
   (await cards.nth(0).locator("img").click());
-  (await page.waitForTimeout(150));
   assert.deepEqual((await page.evaluate("picked.size")), 0);
 });
 
@@ -323,11 +305,11 @@ test("test_panel_curation.TheHoldTrayIsSelectableByHand.test_a_drag_from_the_tra
   let cards = (await held(panel, page, 3));
   (await cards.nth(0).locator("img").click());
   (await cards.nth(2).locator("img").click({modifiers: ["Shift"]}));
-  (await page.waitForTimeout(150));
+  await expect(page.locator("#holdCards .hcard.picked")).toHaveCount(3);
   assert.deepEqual((await page.evaluate("heldPicked().length")), 3);
   let transfer = (await page.evaluateHandle(() => new DataTransfer()));
   (await cards.nth(0).dispatchEvent("dragstart", {"dataTransfer": transfer}));
-  (await page.waitForTimeout(150));
+  await page.waitForFunction(() => holdDragKeys?.size === 3);
   assert.deepEqual((await page.evaluate("holdDragKeys.size")), 3, "the drag must carry the whole selection, not one card");
 });
 
@@ -335,10 +317,10 @@ test("test_panel_curation.TheHoldTrayIsSelectableByHand.test_dragging_an_unselec
   let page = (await open(panel, synth(12, {packs: Array(6).fill(1).concat(Array(6).fill(2))})));
   let cards = (await held(panel, page, 3));
   (await cards.nth(0).locator("img").click());
-  (await page.waitForTimeout(150));
+  await expect(cards.nth(0)).toHaveClass(/\bpicked\b/);
   let transfer = (await page.evaluateHandle(() => new DataTransfer()));
   (await cards.nth(2).dispatchEvent("dragstart", {"dataTransfer": transfer}));
-  (await page.waitForTimeout(150));
+  await page.waitForFunction(() => holdDragKeys?.size === 1);
   assert.deepEqual((await page.evaluate("holdDragKeys.size")), 1);
 });
 
@@ -355,20 +337,6 @@ test("test_panel_curation.TheHoldTrayIsSelectableByHand.test_a_card_dropped_from
   assert.deepEqual((await page.locator(`#holdCards .hcard[data-key="${key}"]`).count()), 0, "a card back in the grid must leave the tray at once");
   assert.deepEqual((await page.locator("#holdCount").innerText()), "0");
 });
-
-async function FullTray(panel) {
-  let page = (await open(panel, synth(600)));
-  (await page.click("#none"));
-  assert.deepEqual((await page.evaluate("heldOrder().length")), 600);
-  return page;
-}
-
-async function ToEnd(panel, page) {
-  (await page.evaluate("const h = document.getElementById('holding'); h.scrollLeft = h.scrollWidth"));
-  let last = (await page.evaluate("heldOrder()[599]"));
-  (await page.waitForFunction(`!!document.querySelector('#holdCards .hcard[data-key="${last}"]')`));
-  return last;
-}
 
 test("test_panel_curation.ALargeTrayIsWindowed.test_a_large_tray_mounts_only_what_is_in_view", async ({ panel }) => {
   let page = (await FullTray(panel));
@@ -393,10 +361,6 @@ test("test_panel_curation.ALargeTrayIsWindowed.test_picking_a_run_touches_each_c
   console.log(("PANEL_PERF " + JSON.stringify({"scenario": "stroke-300", "mark_calls": calls[0], "ms": (Math.round(calls[1] * 10) / 10)})));
   assert.deepEqual(calls[0], 300, "each card is marked once as the stroke reaches it");
 });
-
-async function Import(panel, page, doc) {
-  (await page.setInputFiles("#draftFile", [{"name": "numera-emoji-mapper-draft.json", "mimeType": "application/json", "buffer": Buffer.from(JSON.stringify(doc), "utf8")}]));
-}
 
 test("test_panel_curation.AnExportedDraftComesBack.test_a_draft_is_applied_without_saving_and_can_be_undone", async ({ panel }) => {
   let page = (await open(panel, synth(6)));
@@ -474,132 +438,8 @@ test("test_panel_curation.AnExportedDraftComesBack.test_an_unknown_version_is_re
   (await page.waitForFunction("document.getElementById('toast').textContent.includes('Not a draft')"));
   assert.deepEqual((await page.evaluate("ITEMS.map(x => x.key)")), before);
 
-  const model=synth(3,{excluded:[0]}),k0=model[0].key,k1=model[1].key;
-  for(const [name,field,value] of [
-    ["numeric included","included",1],
-    ["object included","included",{}],
-    ["non-string included member","included",[k1,1]],
-    ["object packs","packs",{}],
-    ["null pack entry","packs",[null]],
-    ["zero pack number","packs",[[k1,0]]],
-    ["object pack number","packs",[[k1,{}]]],
-    ["string holds","holds","bad"],
-    ["null hold entry","holds",[null]],
-    ["scalar hold record","holds",[[k0,1]]],
-    ["string hold slot","holds",[[k0,{index:0,pack:1,slot:"0",anchor:k0}]]],
-    ["negative hold index","holds",[[k0,{index:-1,pack:1,slot:0,anchor:k0}]]],
-    ["unsupported hold pack","holds",[[k0,{index:0,pack:"unsupported",slot:0,anchor:k0}]]],
-  ]){
-    await test.step(`malformed ${name} is refused atomically`,async()=>{
-      const draftPage=await open(panel,model,{clock:true});
-      await draftPage.click("#bg");
-      await draftPage.click("#undo");
-      const state=await draftPage.evaluate("snapshot()");
-      const history=await draftPage.evaluate("[past,future]");
-      const draft={version:1,snapshot:{...state,[field]:value}};
-      await Import(panel,draftPage,draft);
-      await draftPage.waitForFunction("document.getElementById('toast').textContent.includes('Not a draft')");
-      assert.deepEqual(await draftPage.evaluate("snapshot()"),state);
-      assert.deepEqual(await draftPage.evaluate("[past,future]"),history);
-      assert.equal(await draftPage.locator("#draftFile").inputValue(),"");
-      assert.deepEqual(panel.errors,[]);
-      await draftPage.clock.runFor(500);
-      assert.deepEqual(await draftPage.evaluate("__sent('/api/order')"),[]);
-      assert.deepEqual(await draftPage.evaluate("__sent('/api/save')"),[]);
-    });
-  }
-
-  for(const optional of ["exported","omitted","null"]){
-    await test.step(`valid ${optional} optional draft fields remain supported`,async()=>{
-      const draftPage=await open(panel,model,{clock:true});
-      const state=await draftPage.evaluate("snapshot()");
-      const data=optional==="exported"?state:{order:state.order};
-      if(optional==="null")Object.assign(data,{included:null,packs:null,holds:null});
-      await Import(panel,draftPage,{version:1,snapshot:data});
-      await draftPage.waitForFunction("document.getElementById('toast').textContent.startsWith('Imported:')");
-      assert.equal(await draftPage.locator("#draftFile").inputValue(),"");
-      if(optional==="exported"){
-        assert.equal(state.holds[0][1].pack,"new:0","generated automatic pack identities remain valid");
-        assert.deepEqual(await draftPage.evaluate("snapshot()"),state);
-      }
-      else assert.deepEqual(await draftPage.evaluate("ITEMS.filter(item=>item.included).map(item=>item.key)"),[]);
-      await draftPage.clock.runFor(500);
-      assert.deepEqual(await draftPage.evaluate("__sent('/api/order')"),[]);
-      assert.deepEqual(await draftPage.evaluate("__sent('/api/save')"),[]);
-    });
-  }
-
-  await test.step("valid drafts reconcile vanished and newly added catalog keys",async()=>{
-    const draftPage=await open(panel,model,{clock:true});
-    const state=await draftPage.evaluate("snapshot()");
-    const draft={...state,order:[model[2].key,"x:gone",k0],included:[model[2].key,"x:gone"]};
-    await Import(panel,draftPage,{version:1,snapshot:draft});
-    await draftPage.waitForFunction("document.getElementById('toast').textContent.startsWith('Imported:')");
-    assert.deepEqual(await draftPage.evaluate("ITEMS.map(item=>item.key)"),[model[2].key,k0,k1]);
-    assert.deepEqual(await draftPage.evaluate("ITEMS.filter(item=>item.included).map(item=>item.key)"),[model[2].key,k1]);
-    await draftPage.clock.runFor(500);
-    assert.deepEqual(await draftPage.evaluate("__sent('/api/order')"),[]);
-    assert.deepEqual(await draftPage.evaluate("__sent('/api/save')"),[]);
-    await draftPage.click("#undo");
-    assert.deepEqual(await draftPage.evaluate("snapshot()"),state);
-  });
-
-  await test.step("duplicate draft keys retain the existing last-occurrence order",async()=>{
-    const draftPage=await open(panel,model,{clock:true});
-    const state=await draftPage.evaluate("snapshot()");
-    const draft={...state,order:[model[2].key,k0,model[2].key]};
-    await Import(panel,draftPage,{version:1,snapshot:draft});
-    await draftPage.waitForFunction("document.getElementById('toast').textContent.startsWith('Imported:')");
-    assert.deepEqual(await draftPage.evaluate("ITEMS.map(item=>item.key)"),[k0,model[2].key,k1]);
-    assert.equal(await draftPage.evaluate("new Set(ITEMS.map(item=>item.key)).size"),3);
-    await draftPage.clock.runFor(500);
-    assert.deepEqual(await draftPage.evaluate("__sent('/api/order')"),[]);
-    assert.deepEqual(await draftPage.evaluate("__sent('/api/save')"),[]);
-    await draftPage.click("#undo");
-    assert.deepEqual(await draftPage.evaluate("snapshot()"),state);
-  });
-
-  for(const hint of ["non-list","invalid entry","mixed entries"]){
-    await test.step(`optional run hints safely sanitize ${hint}`,async()=>{
-      const draftPage=await open(panel,model,{clock:true});
-      const state=await draftPage.evaluate("snapshot()");
-      const runs=hint==="non-list"?"bad":hint==="invalid entry"?[[k0,{slot:"0"}]]:
-        [...state.runs,null,[k1,1]];
-      await Import(panel,draftPage,{version:1,snapshot:{...state,runs}});
-      await draftPage.waitForFunction("document.getElementById('toast').textContent.startsWith('Imported:')");
-      assert.deepEqual(await draftPage.evaluate("snapshot()"),{...state,runs:hint==="mixed entries"?state.runs:[]});
-      assert.equal(await draftPage.locator("#draftFile").inputValue(),"");
-      assert.deepEqual(panel.errors,[]);
-      await draftPage.clock.runFor(500);
-      assert.deepEqual(await draftPage.evaluate("__sent('/api/order')"),[]);
-      assert.deepEqual(await draftPage.evaluate("__sent('/api/save')"),[]);
-    });
-  }
-
-  for(const extension of [{pack:"unsupported"},{pack:-1},{pack:"new:01"},{previous:1},{next:[]}]){
-    await test.step(`invalid optional placement fields retain the legacy receipt: ${JSON.stringify(extension)}`,async()=>{
-      const draftPage=await open(panel,model,{clock:true});
-      const state=await draftPage.evaluate("snapshot()");
-      const runs=state.runs.map(([key,run])=>[key,{...run,...extension}]);
-      const legacy=state.runs.map(([key,{first,last,before,after,slot}])=>[key,{first,last,before,after,slot}]);
-      await Import(panel,draftPage,{version:1,snapshot:{...state,runs}});
-      await draftPage.waitForFunction("document.getElementById('toast').textContent.startsWith('Imported:')");
-      assert.deepEqual(await draftPage.evaluate("snapshot()"),{...state,runs:legacy});
-      assert.equal(await draftPage.locator("#draftFile").inputValue(),"");
-      assert.deepEqual(panel.errors,[]);
-      await draftPage.clock.runFor(500);
-      assert.deepEqual(await draftPage.evaluate("__sent('/api/order')"),[]);
-      assert.deepEqual(await draftPage.evaluate("__sent('/api/save')"),[]);
-    });
-  }
+  await assertDraftVariants(panel);
 });
-
-async function holdFirst(panel, page) {
-  (await page.click("#selmode"));
-  (await page.locator(".card .pick").nth(0).click());
-  (await page.click("#toHold"));
-  assert.deepEqual((await page.locator("#holdCards .hcard").count()), 1);
-}
 
 test("test_panel_curation.ADroppedEmojiJoinsThePackItWasAimedAt.test_a_drop_on_a_packs_first_card_joins_that_pack_not_the_one_above", async ({ panel }) => {
   let page = (await open(panel, synth(12, {packs: Array(6).fill(1).concat(Array(6).fill(2))})));
@@ -707,10 +547,6 @@ test("test_panel_curation.TheGridIsSelectableByClick.test_the_brand_logo_is_neve
   assert.deepEqual((await page.evaluate("picked.size")), 0);
 });
 
-async function ring(panel, page, selector) {
-  return (await page.evaluate(s => {const n = document.querySelector(s); return n ? {anim: getComputedStyle(n, '::before').animationName,  play: n.getAnimations({subtree: true}).map(a => a.playState)} : null}, selector));
-}
-
 test("test_panel_curation.APickedCardWearsAMovingRing.test_only_a_picked_card_carries_the_ring_and_it_runs", async ({ panel }) => {
   let page = (await open(panel, synth(12)));
   (await page.click("#selmode"));
@@ -728,6 +564,6 @@ test("test_panel_curation.APickedCardWearsAMovingRing.test_a_picked_held_card_ca
   (await page.locator(".card .pick").nth(0).click());
   (await page.click("#toHold"));
   (await page.locator("#holdCards .hcard img").click());
-  (await page.waitForTimeout(150));
+  await expect(page.locator("#holdCards .hcard.picked")).toHaveCount(1);
   assert.deepEqual((await ring(panel, page, ".hcard.picked"))["anim"], "pickspin");
 });

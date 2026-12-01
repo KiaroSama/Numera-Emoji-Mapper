@@ -83,7 +83,9 @@ async function webhook(bot: BotName, env: Env, name: { first_name: string; last_
     expect(output.length).toBeLessThanOrEqual(1500);
     expect(output).not.toMatch(/\p{Surrogate}/u);
   }
-  return outputs;
+  const user = JSON.parse(outputs[0]).fields;
+  expect(user).toMatchObject({ user_id: 99, no_username: true });
+  return [ `(${user.user_name} · no @username)`, outputs[1] ];
 }
 
 describe("redaction before display-name presentation", () => {

@@ -192,7 +192,7 @@ test("test_panel_page_grid.PackSplitsAndJumpButtons.test_the_logo_opens_its_own_
 
 test("test_panel_page_grid.PackSplitsAndJumpButtons.test_selection_changes_recompute_the_splits", () => {
   assert.ok(SCRIPT.includes("relayout(); updateCount(); markSelDirty(); }"));
-  assert.ok(SCRIPT.includes("lastIdx=i; relayout(); updateCount(); markSelDirty();"));
+  assert.ok(SCRIPT.includes("lastClickKey=ITEMS[i].key; relayout(); updateCount(); markSelDirty();"));
 });
 
 test("test_panel_page_grid.PackSplitsAndJumpButtons.test_separators_are_part_of_the_row_model_not_accumulated", () => {

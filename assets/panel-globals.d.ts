@@ -10,6 +10,18 @@ declare const HIDDEN: number;
 declare const STALE: string;
 declare const PER_SET: number;
 
+/** Optional search fields supplied with a catalog card. */
+interface PanelSearchItem {
+  key: string;
+  fmt: string;
+  included: boolean;
+  isLogo?: boolean;
+  label?: string;
+  emoji?: string;
+  sourceSets?: string[];
+  pack?: number;
+}
+
 // Every listener in these scripts is attached to an element, so an event's
 // target is always one: `closest` is what they call on it.
 interface EventTarget { closest(selectors: string): HTMLElement | null; }

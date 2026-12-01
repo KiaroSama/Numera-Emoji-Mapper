@@ -11,7 +11,7 @@
 // change is remembered and flushed when the server comes back, and the browser
 // asks before you close the tab on work that never landed.
 let TOK = TOKEN;              // reissued per run; a restart invalidates ours
-let lastAlert = '';
+let lastAlert = null;
 
 // Two queues, one for the order and one for the selection, each holding ONE
 // outstanding state stamped with the revision that produced it. That stamp is
@@ -103,22 +103,30 @@ function markSelDirty(){
   if(b) b.classList.toggle('dirty', selDirty() || orderDirty());
 }
 
-function setAlert(html){
-  if(html === lastAlert) return;
-  lastAlert = html;
+function setAlert(spec){
+  if(spec?.why === lastAlert?.why && spec?.permanent === lastAlert?.permanent) return;
+  if(spec && !spec.permanent && lastAlert?.permanent && (selStuck || orderStuck)) return;
+  lastAlert = spec;
   const a = document.getElementById('alert');
-  a.innerHTML = html;
-  a.classList.toggle('show', !!html);
-  measure(); render();        // the banner pushes the grid down
+  a.replaceChildren();
+  if(spec){
+    const message = document.createElement('span');
+    const title = document.createElement('b');
+    title.textContent = 'Not saving.';
+    const guidance = spec.permanent
+      ? 'Automatic retries are paused for this change. Export the draft, reload this page, then import the draft to review and save.'
+      : 'Keep this tab open. Eligible saves resume when the panel is reachable.';
+    message.append(title, ' ' + spec.why + ' ' + guidance);
+    const button = document.createElement('button');
+    button.id = 'exportDraft'; button.type = 'button'; button.textContent = 'Export draft';
+    button.addEventListener('click', exportDraft);
+    a.append(message, button);
+  }
+  a.classList.toggle('show', !!spec);
+  measure(); render();
 }
 
-function offline(why){
-  const safe = document.createElement('span'); safe.textContent = why;
-  setAlert('<b>Not saving.</b> ' + safe.innerHTML +
-           ' Your work is only in this page — <b>do not close this tab.</b>' +
-           ' Eligible saves resume when the panel is reachable. <button id="exportDraft">Export draft</button>');
-  document.getElementById('exportDraft').onclick=exportDraft;
-}
+function offline(why, permanent=false){ setAlert({why, permanent}); }
 
 /** Take the warning down only when there is nothing left to write.
  *
@@ -126,7 +134,18 @@ function offline(why){
  *  saved ORDER says nothing about a SELECTION that never landed. Both used to
  *  clear the banner, which is how a refused Save became invisible. */
 function clearAlertIfClean(){
-  if(pendingOrder === null && pendingSel === null) setAlert('');
+  if(pendingOrder === null && pendingSel === null) setAlert(null);
+}
+
+async function refreshToken(signal){
+  const res = await fetch('/', {cache:'no-store', signal});
+  if(!res.ok) return false;
+  const html = await res.text();
+  if(signal.aborted) return false;
+  const m = /const TOKEN = "([^"]+)"/.exec(html);
+  if(!m) return false;
+  TOK = m[1];
+  return true;
 }
 
 /**
@@ -162,14 +181,8 @@ async function apiPost(path, body){
       headers:{'Content-Type':'application/json','X-Panel-Token':TOK},
       body:JSON.stringify(body), signal:ac.signal});
     let r = await bounded(send());
-    if(r.status === 403){
-      // The token refresh is inside the same deadline: it is another network
-      // round trip, and one that hangs strands the save just as surely.
-      const res = await bounded(fetch('/', {cache:'no-store', signal:ac.signal}));
-      const html = await bounded(res.text());
-      const m = /const TOKEN = "([^"]+)"/.exec(html);
-      if(m){ TOK = m[1]; r = await bounded(send()); }
-    }
+    // Keep the token refresh inside the original save deadline.
+    if(r.status === 403 && await bounded(refreshToken(ac.signal))) r = await bounded(send());
     let json;
     try{ json = await bounded(r.json()); }
     catch(err){
@@ -238,7 +251,7 @@ function failOrder(why, status, submitted){
   // The failed snapshot is deliberately NOT written back to pendingOrder: that
   // already holds the newest arrangement, which is this one or something later,
   // and restoring the old one is how a retry overwrote work that came after it.
-  offline(why);
+  offline(why, PERMANENT.has(status));
   if(PERMANENT.has(status)){
     // Its own comment already said retrying cannot fix a 400 -- and then it
     // scheduled a retry anyway, so a refusal repeated forever. The work stays
@@ -273,9 +286,12 @@ function saveOrder(){
 
 // Poll for the server rather than waiting for the next drag to discover it is
 // gone -- the whole point is to find out while you can still act.
+let pingFlight = false;
 setInterval(async ()=>{
+  if(pingFlight) return;
+  pingFlight = true;
   try{
-    const r = await fetch('/api/ping', {cache:'no-store'});
+    const r = await fetch('/api/ping', {cache:'no-store', signal:AbortSignal.timeout(4000)});
     if(!r.ok) throw new Error(String(r.status));
     // Through the SAME schedule the timers use. Calling flushOrder directly
     // from here walked past the backoff entirely, so a refusal that had earned
@@ -289,8 +305,8 @@ setInterval(async ()=>{
     }
     clearAlertIfClean();
   }catch(_){
-    offline('The panel process is not running.');
-  }
+    offline('The panel process is not reachable.');
+  }finally{ pingFlight = false; }
 }, 5000);
 
 // Last line of defence: the browser asks before the tab takes the work with it.
@@ -349,7 +365,7 @@ function failSel(why, status, submitted){
   // Not a toast: a failed save you did not see is how an afternoon of work
   // goes missing. The banner stays up until the save actually lands, and the
   // snapshot stays queued so it still can.
-  offline(why);
+  offline(why, PERMANENT.has(status));
   if(PERMANENT.has(status)){
     // A 409 means this page is too old to say what it was showing, and a 400
     // that the body itself is wrong. Re-sending the same body gets the same
