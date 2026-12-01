@@ -79,11 +79,17 @@ grid.addEventListener('keydown', event => {
   }
   if(!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
   const row = rowOfItem[index];
+  if(row === undefined || !rows[row]?.indices) return;
   const indices = rows[row].indices;
   const column = indices.indexOf(index);
   const step = ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1;
   const horizontal = ['ArrowLeft', 'ArrowRight'].includes(event.key);
-  let target = horizontal ? indices[column + step] : undefined;
+  let target;
+  if(horizontal){
+    for(let c = column + step; c >= 0 && c < indices.length; c += step){
+      if(!ITEMS[indices[c]].isLogo){ target = indices[c]; break; }
+    }
+  }
   for(let r = row + step; target === undefined && r >= 0 && r < rows.length; r += step){
     const next = rows[r].indices?.filter(i => !ITEMS[i].isLogo);
     if(next?.length) target = next[horizontal ? (step < 0 ? next.length - 1 : 0) : Math.min(column, next.length - 1)];
@@ -93,10 +99,16 @@ grid.addEventListener('keydown', event => {
 });
 
 document.addEventListener('keydown', event => {
-  if(!(event.target instanceof Element) || event.target.closest('input, textarea, select, [contenteditable]') ||
-      event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+  if(!(event.target instanceof Element) || event.defaultPrevented ||
+      event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+  if(event.key === 'Escape' && filtersActive() &&
+      (event.target === filterSearch || !event.target.closest('input, textarea, select, [contenteditable]'))){
+    event.preventDefault();
+    resetFilters();
+    return;
+  }
+  if(event.target.closest('input, textarea, select, [contenteditable]')) return;
   if(event.key === '/') { event.preventDefault(); filterSearch.focus(); }
-  else if(event.key === 'Escape' && filtersActive()) { event.preventDefault(); resetFilters(); }
 });
 
 bootPanel();

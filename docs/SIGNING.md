@@ -46,10 +46,18 @@ sha256sum -c SHA256SUMS
 
 ### 2. Verify an individual archive signature
 
+Using the built-in offline verifier (uses the pinned publisher key embedded from `docs/signing/publisher.json`):
+
+```bash
+numera-emoji verify-release numera-emoji-mapper-3.6.0-linux-x64.zip
+```
+
+Or with OpenSSL:
+
 ```bash
 openssl dgst -sha256 -verify publisher-key.pem \
-  -signature numera-emoji-mapper-3.5.0-linux-x64.zip.sig \
-  numera-emoji-mapper-3.5.0-linux-x64.zip
+  -signature numera-emoji-mapper-3.6.0-linux-x64.zip.sig \
+  numera-emoji-mapper-3.6.0-linux-x64.zip
 ```
 
 ### 3. Verify the Windows Authenticode signature
@@ -63,5 +71,5 @@ $null -ne $sig.TimeStamperCertificate
 ### 4. Verify GitHub build provenance
 
 ```bash
-gh attestation verify numera-emoji-mapper-3.5.0-windows-x64.zip --owner KiaroSama
+gh attestation verify numera-emoji-mapper-3.6.0-windows-x64.zip --owner KiaroSama
 ```

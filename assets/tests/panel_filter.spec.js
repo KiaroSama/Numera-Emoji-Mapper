@@ -44,7 +44,9 @@ test('search and keyboard triage work without capturing typing', async ({ panel 
   await expect(search).toHaveValue('fixturesource h');
   await expect(page.getByText('No emoji match these filters.')).toBeVisible();
   await expect(page.locator('#holdCount')).toHaveText('0');
-  await page.getByRole('button', { name: 'Reset filters' }).click();
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await expect(page.locator('#filterCount')).toHaveText('Showing 4 of 4');
   const cards = page.locator('#grid .card');
   await cards.first().press('ArrowRight');
   await expect(cards.nth(1)).toBeFocused();
@@ -56,4 +58,12 @@ test('search and keyboard triage work without capturing typing', async ({ panel 
   await expect(page.locator('#holdCount')).toHaveText('0');
   await page.locator('#filterReset').press('Escape');
   await expect(page.locator('#filterCount')).toHaveText('Showing 4 of 4');
+  const withLogos = [
+    { key: 'a1', fmt: 'static', label: 'a1', emoji: '😀', included: true, pack: 1 },
+    { key: '__logo_pack_2__', fmt: 'static', label: 'Brand logo', emoji: '', included: true, isLogo: true, pack: 2 },
+    { key: 'b1', fmt: 'static', label: 'b1', emoji: '😎', included: true, pack: 2 },
+  ];
+  const logoPage = await panel.open(withLogos);
+  await logoPage.locator('#grid .card[data-key="b1"]').press('ArrowLeft');
+  await expect(logoPage.locator('#grid .card[data-key="a1"]')).toBeFocused();
 });

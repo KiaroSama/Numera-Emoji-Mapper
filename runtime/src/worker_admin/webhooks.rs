@@ -81,13 +81,13 @@ pub(super) fn sync_commands(
 ) -> Result<u8, String> {
     use serde_json::json;
     let env = Environment::load(root, env_file)?;
-    let coin = env.get("COIN_BOT_TOKEN");
+    let coin = env.get("TELEGRAM_BOT_TOKEN");
     let bots = [
         ("general", env.get("GENERAL_BOT_TOKEN")),
         (
             "coin",
             if coin.is_empty() {
-                env.get("TELEGRAM_BOT_TOKEN")
+                env.get("COIN_BOT_TOKEN")
             } else {
                 coin
             },

@@ -304,6 +304,15 @@ pub(crate) fn publish_checked<M: crate::media_adapter::MediaCodec>(
                     if !reconcile::open(&state["sets"][i]) {
                         return Err("adopted set contains unattributed stickers".into());
                     }
+                    if state["sets"][i]["live"].as_u64().unwrap_or(0) >= options.per_set {
+                        if options.into_pack.is_some() {
+                            return Err(
+                                "requested pack is full; refusing to select another pack".into()
+                            );
+                        }
+                        active = None;
+                        continue;
+                    }
                 }
                 state["in_flight"] = json!({"key":key,"operation":"add","set_name":name,"set_index":index,
                 "expected_before":state["sets"][i]["live"],"format":item["fmt"],"started_utc":logging::utc()});
@@ -317,7 +326,7 @@ pub(crate) fn publish_checked<M: crate::media_adapter::MediaCodec>(
                     return Err(Failure::unknown(format!("FLOOD_WAIT {method} {seconds}")));
                 }
                 Err(ApiError::Rejected(error))
-                    if !creating && error.contains("STICKERS_TOO_MUCH") =>
+                    if (!creating || registered) && error.contains("STICKERS_TOO_MUCH") =>
                 {
                     state["in_flight"] = Value::Null;
                     save(&path, state)?;
