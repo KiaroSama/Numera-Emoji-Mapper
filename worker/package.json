@@ -5,7 +5,8 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.workerd.json --noEmit",
+    "typecheck": "tsc --noEmit",
+    "typecheck:workerd": "tsc -p tsconfig.workerd.json --noEmit",
     "test": "vitest run",
     "test:workerd": "node --test test/workerd-smoke.ts",
     "dev": "wrangler dev",
