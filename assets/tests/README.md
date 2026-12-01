@@ -1,7 +1,7 @@
 # Panel tests
 
-The standalone Rust panel is tested with JavaScript Playwright and Chromium.
-Node.js 22.13 or later is required for the built-in SQLite fixture driver.
+The standalone Rust panel is tested with strict TypeScript Playwright suites and Chromium.
+Node.js 24 or later is recommended (Node 22.13+ minimum for the built-in SQLite fixture driver).
 
 ```sh
 cargo build --release --manifest-path runtime/Cargo.toml

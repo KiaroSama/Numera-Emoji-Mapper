@@ -26,7 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Pin workflow actions to full commit SHAs, cache dependency and Chromium downloads, verify signed release archives with `verify-release` during signing, and use `rust-toolchain.toml` as the toolchain source. The push Gitleaks scan remains required.
-- Extend `numera-dev check` to run both Rust tool suites, type-check panel and gallery scripts, and cover Worker smoke and launcher contracts. Use condition-based browser test waits and keep tool test fixtures in project scratch storage.
+- Rewrite all first-party browser panel scripts, the pack gallery script, Playwright browser/contract suites, browser test fixtures, and the Windows launcher contract suite from JavaScript to strict TypeScript (`assets/src/*.ts`, `assets/tests/*.ts`, `assets/playwright.config.ts`) compiled via `assets/tsconfig.{panel,gallery,tests}.json` to verified `.js` browser build artifacts (`assets/panel-*.js`, `assets/pack-gallery.js`), with zero added dependencies and full 1,516-case inventory preservation.
+- Extend `numera-dev check` to run both Rust tool suites, type-check panel, gallery, and browser test TypeScript configs, and cover Worker smoke and launcher contracts. Use condition-based browser test waits and keep tool test fixtures in project scratch storage.
 - Update `url` to 2.5.9, adopt `jiff` across new time handling (retaining `chrono` only for panel refresh timestamps), and scope the security tooling's direct `libc` dependency to Unix. Keep the pinned rlottie renderer while its replacement is evaluated separately.
 - Split oversized modules without retiring test identities. Consolidate shared CLI and HTTP helpers, use UTF-8 launcher input, and record safe launch-failure details.
 - Refresh the standalone Rust architecture notes, CLI guide, contribution templates, and third-party notices. Release archives retain protected signing for all four supported targets.

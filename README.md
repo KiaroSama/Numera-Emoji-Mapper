@@ -44,8 +44,11 @@ Python packages, virtual environment or Rust compiler. FFmpeg/FFprobe remain
 external tools for video.
 
 All first-party application code, contributor commands and backend tests use
-Rust 1.100.1. The browser panel keeps JavaScript/HTML/CSS, and the Cloudflare
-Worker keeps TypeScript. Ready-made native codec dependencies are statically
+Rust 1.100.1. The browser panel, gallery, and browser/launcher tests are
+written in strict TypeScript (`assets/src/*.ts`, `assets/tests/*.ts`) and
+compiled to generated JavaScript artifacts (`assets/panel-*.js`,
+`assets/pack-gallery.js`) for browser execution; the Cloudflare Worker stays
+TypeScript. Ready-made native codec dependencies are statically
 linked where appropriate; their source and redistribution notices are retained.
 
 Every push and pull request builds the application and runs unfiltered Rust

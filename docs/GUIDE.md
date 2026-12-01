@@ -20,8 +20,10 @@ it does not install prerequisites or build itself. [Launcher and packaging detai
 cover package verification, offline copying and explicit contributor builds.
 
 Rust owns the local backend, media worker, raster/SVG/Lottie handling and coin
-matching. The panel remains browser JavaScript; `worker/` remains Cloudflare
-TypeScript. The panel's default animation budget remains 24 visible cards.
+matching. The browser panel, gallery, and browser/launcher tests are written in
+strict TypeScript (`assets/src/*.ts`, `assets/tests/*.ts`) compiled to browser
+JavaScript artifacts (`assets/panel-*.js`, `assets/pack-gallery.js`); `worker/`
+stays Cloudflare TypeScript. The panel's default animation budget remains 24 visible cards.
 
 [Native codec contracts](native-codec-contracts.md) explain stable pixel identities,
 alpha handling, validation and recovery. Encoded PNG/WebP bytes may differ from

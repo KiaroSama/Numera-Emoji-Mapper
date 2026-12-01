@@ -92,7 +92,7 @@ SQLite state after saves. Screenshots and artifacts stay under `logs/tmp/browser
 The Windows x64 and Windows arm64 `native-build` jobs also execute:
 
 ```powershell
-node --test assets/tests/launcher-process.js
+node --test assets/tests/launcher-process.ts
 ```
 
 This separate launcher integration suite requires Node 24, PowerShell 7.3 or newer (`pwsh`
@@ -140,8 +140,11 @@ cargo run --manifest-path tools/test-inventory/Cargo.toml --locked -- --mode rus
 
 Worker tests stub fetch; they do not deploy or contact Telegram. The shared
 contracts in `fixtures/contracts/` are read by both Rust and TypeScript tests.
-The panel's JavaScript type check runs from `worker/` with
-`npx tsc -p ../assets/jsconfig.json --noEmit` after its locked install.
+The panel, gallery, and browser-test TypeScript configs run from the repository
+root after `npm ci --prefix worker`:
+`npx --prefix worker tsc -p assets/tsconfig.panel.json`,
+`npx --prefix worker tsc -p assets/tsconfig.gallery.json`, and
+`npx --prefix worker tsc -p assets/tsconfig.tests.json --noEmit`.
 
 ## Fixture provenance and historical records
 

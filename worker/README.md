@@ -364,7 +364,7 @@ npm run test:workerd  # Local workerd, D1 migrations, and loopback Bot API
 npm run dev           # wrangler dev
 ```
 
-From the repository root, run `node --test assets/tests/launcher-process.js`
+From the repository root, run `node --test assets/tests/launcher-process.ts`
 for the Windows launcher process tests.
 
 A local Worker needs its secrets too, or its admin list is empty and it answers

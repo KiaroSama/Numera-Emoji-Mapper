@@ -130,7 +130,7 @@ fn run() -> Result<bool, String> {
                 .join(&target.file)
                 .canonicalize()
                 .map_err(|e| e.to_string())?;
-            if path.starts_with(&javascript_root) && path.extension().is_some_and(|ext| ext == "js")
+            if path.starts_with(&javascript_root) && path.extension().is_some_and(|ext| ext == "ts")
             {
                 report.javascript_source_sha256.insert(
                     target.file.clone(),
@@ -138,7 +138,7 @@ fn run() -> Result<bool, String> {
                 );
             } else {
                 report.errors.push(format!(
-                    "JavaScript target is outside public test sources: {}",
+                    "browser/source test target is outside public TypeScript test sources: {}",
                     target.file
                 ));
             }

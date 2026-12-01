@@ -456,7 +456,7 @@ pub fn verify(
         for extra in set.difference(&expected) {
             if original_files.contains(extra.1.as_str())
                 || !extra.1.starts_with("panel_")
-                || !extra.1.ends_with(".spec.js")
+                || !extra.1.ends_with(".spec.ts")
             {
                 errors.push(format!(
                     "unexpected actual browser/source spec: {} in{}",

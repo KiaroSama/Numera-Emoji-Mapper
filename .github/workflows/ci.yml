@@ -141,7 +141,7 @@ jobs:
           node-version: "24"
       - name: Windows source launcher process contracts
         if: runner.os == 'Windows'
-        run: node --test assets/tests/launcher-process.js
+        run: node --test assets/tests/launcher-process.ts
       - name: Rust format and lint
         shell: bash
         run: |
@@ -361,11 +361,13 @@ jobs:
       - name: Install locked TypeScript tooling
         working-directory: ${{ github.workspace }}
         run: npm ci --prefix worker
-      - name: Type-check the panel and gallery scripts
+      - name: Compile and type-check TypeScript panel, gallery, and test sources
         working-directory: ${{ github.workspace }}
         run: |
-          npx --prefix worker tsc -p assets/jsconfig.json --noEmit
-          npx --prefix worker tsc -p assets/jsconfig.gallery.json --noEmit
+          npx --prefix worker tsc -p assets/tsconfig.panel.json
+          npx --prefix worker tsc -p assets/tsconfig.gallery.json
+          npx --prefix worker tsc -p assets/tsconfig.tests.json --noEmit
+          git diff --exit-code -- assets/panel-*.js assets/pack-gallery.js
       - name: Audit browser test dependencies
         run: npm audit --audit-level=high
       - name: Cache Playwright Chromium
@@ -446,4 +448,4 @@ jobs:
           export NUMERA_TEST_PWSH="$temp_dir/pwsh/pwsh"
           chmod +x "$NUMERA_TEST_PWSH"
           test "$("$NUMERA_TEST_PWSH" -NoLogo -NoProfile -NonInteractive -Command '$PSVersionTable.PSVersion.ToString()')" = '7.3.12'
-          node --test assets/tests/launcher-process.js
+          node --test assets/tests/launcher-process.ts

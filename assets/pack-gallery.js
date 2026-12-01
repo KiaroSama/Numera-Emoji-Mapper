@@ -1,27 +1,29 @@
-
-// Click either id to copy it. Nothing else on this page reacts to a click:
-// it is a record, not an editor.
+"use strict";
 const copyTimers = new WeakMap();
 function brieflyMark(element, name) {
-  clearTimeout(copyTimers.get(element));
-  element.classList.add(name);
-  copyTimers.set(element, setTimeout(() => {
-    element.classList.remove(name);
-    copyTimers.delete(element);
-  }, 700));
+    const existing = copyTimers.get(element);
+    if (existing !== undefined)
+        clearTimeout(existing);
+    element.classList.add(name);
+    copyTimers.set(element, setTimeout(() => {
+        element.classList.remove(name);
+        copyTimers.delete(element);
+    }, 700));
 }
-document.addEventListener('click', e => {
-  if (!(e.target instanceof Element)) return;
-  const el = e.target.closest('.id');
-  if (!(el instanceof HTMLElement) || !navigator.clipboard || !el.dataset.id) return;
-  const card = el.closest('.card');
-  if (!card) return;
-  navigator.clipboard.writeText(el.dataset.id).then(() => {
-    brieflyMark(el, 'hit');
-    brieflyMark(card, 'copied');
-  }, () => {});
+document.addEventListener('click', (e) => {
+    if (!(e.target instanceof Element))
+        return;
+    const el = e.target.closest('.id');
+    if (!(el instanceof HTMLElement) || !navigator.clipboard || !el.dataset.id)
+        return;
+    const card = el.closest('.card');
+    if (!card)
+        return;
+    navigator.clipboard.writeText(el.dataset.id).then(() => {
+        brieflyMark(el, 'hit');
+        brieflyMark(card, 'copied');
+    }, () => { });
 });
-
 // --- media gating, ported from the curate panel -------------------------- //
 // A roster can hold 200 cards, most of them animated. Decoding all of them at
 // once is what made this page heavy, so every animated card starts on its STILL
@@ -30,8 +32,12 @@ document.addEventListener('click', e => {
 const rmQuery = matchMedia('(prefers-reduced-motion: reduce)');
 let RM = rmQuery.matches;
 let ANIM_ON = false;
-try { ANIM_ON = localStorage.getItem('rosterAnim') !== '0'; } catch (_) { ANIM_ON = true; }
-
+try {
+    ANIM_ON = localStorage.getItem('rosterAnim') !== '0';
+}
+catch {
+    ANIM_ON = true;
+}
 // Observes the CARD rather than the media inside it: the card is the element
 // carrying content-visibility, so it is the one the browser is already deciding
 // about. (An earlier note here blamed content-visibility for the observer never
@@ -41,72 +47,112 @@ try { ANIM_ON = localStorage.getItem('rosterAnim') !== '0'; } catch (_) { ANIM_O
 const cards = () => document.querySelectorAll('.card');
 const mediaIn = (card) => card.querySelector('img[data-anim], video[data-play]');
 function play(v, on) {
-  try { if (on) { const q = v.play(); if (q) q.catch(() => {}); } else v.pause(); } catch (_) {}
+    try {
+        if (on) {
+            const q = v.play();
+            if (q)
+                q.catch(() => { });
+        }
+        else {
+            v.pause();
+        }
+    }
+    catch { }
 }
 function mayAnimate() {
-  return ANIM_ON && !RM && !document.hidden && thaw === null;
+    return ANIM_ON && !RM && !document.hidden && thaw === null;
 }
 function setLive(n, live) {
-  live = live && mayAnimate();
-  if (n instanceof HTMLVideoElement) { play(n, live); return; }
-  if (!(n instanceof HTMLImageElement)) return;
-  const want = live ? n.dataset.anim : n.dataset.still;
-  if (want && n.getAttribute('src') !== want) n.src = want;
+    const active = live && mayAnimate();
+    if (n instanceof HTMLVideoElement) {
+        play(n, active);
+        return;
+    }
+    if (!(n instanceof HTMLImageElement))
+        return;
+    const want = active ? n.dataset.anim : n.dataset.still;
+    if (want && n.getAttribute('src') !== want)
+        n.src = want;
 }
 function freezeAll() { cards().forEach(c => setLive(mediaIn(c), false)); }
 const io = window.IntersectionObserver ? new IntersectionObserver(es => {
-  for (const e of es) setLive(mediaIn(e.target), e.isIntersecting && ANIM_ON && !RM);
+    for (const e of es)
+        setLive(mediaIn(e.target), e.isIntersecting && ANIM_ON && !RM);
 }, { root: null, rootMargin: '0px' }) : null;
-
 function applyAnim() {
-  const b = document.getElementById('anim');
-  b?.setAttribute('aria-pressed', ANIM_ON ? 'true' : 'false');
-  const label = document.getElementById('animLabel');
-  if (label) label.textContent = 'Animation: ' + (ANIM_ON ? 'On' : 'Off');
-  if (!mayAnimate()) { freezeAll(); return; }
-  cards().forEach(c => { if (io) { io.unobserve(c); io.observe(c); } });
+    const b = document.getElementById('anim');
+    b?.setAttribute('aria-pressed', ANIM_ON ? 'true' : 'false');
+    const label = document.getElementById('animLabel');
+    if (label)
+        label.textContent = 'Animation: ' + (ANIM_ON ? 'On' : 'Off');
+    if (!mayAnimate()) {
+        freezeAll();
+        return;
+    }
+    cards().forEach(c => { if (io) {
+        io.unobserve(c);
+        io.observe(c);
+    } });
 }
 // Scrolling is the one moment the decoding buys nothing: the frames go past too
 // fast to read while the compositor is already busy.
-/** @type {number | null} */
 let thaw = null;
-rmQuery.addEventListener('change', e => { RM = e.matches; applyAnim(); });
+rmQuery.addEventListener('change', (e) => { RM = e.matches; applyAnim(); });
 addEventListener('scroll', () => {
-  if (RM) return;
-  if (thaw === null) freezeAll(); else clearTimeout(thaw);
-  thaw = setTimeout(() => { thaw = null; applyAnim(); }, 180);
+    if (RM)
+        return;
+    if (thaw === null)
+        freezeAll();
+    else
+        clearTimeout(thaw);
+    thaw = setTimeout(() => { thaw = null; applyAnim(); }, 180);
 }, { passive: true });
-document.addEventListener('visibilitychange',
-  () => { if (document.hidden) freezeAll(); else applyAnim(); });
-
+document.addEventListener('visibilitychange', () => { if (document.hidden)
+    freezeAll();
+else
+    applyAnim(); });
 document.getElementById('anim')?.addEventListener('click', () => {
-  ANIM_ON = !ANIM_ON;
-  try { localStorage.setItem('rosterAnim', ANIM_ON ? '1' : '0'); } catch (_) {}
-  applyAnim();
+    ANIM_ON = !ANIM_ON;
+    try {
+        localStorage.setItem('rosterAnim', ANIM_ON ? '1' : '0');
+    }
+    catch { }
+    applyAnim();
 });
-
 // --- the other view-only controls ---------------------------------------- //
 const BGS = ['checker', 'light', 'dark', 'gray'];
-const BGLABEL = { checker: 'Checker', light: 'Light', dark: 'Dark', gray: 'Gray' };
+const BGLABEL = {
+    checker: 'Checker',
+    light: 'Light',
+    dark: 'Dark',
+    gray: 'Gray',
+};
+function isGalleryBackdrop(value) {
+    return value === 'checker' || value === 'light' || value === 'dark' || value === 'gray';
+}
 function applyBg(b) {
-  BGS.forEach(x => document.body.classList.remove('bg-' + x));
-  document.body.classList.add('bg-' + b);
-  const button = document.getElementById('bg');
-  if (button) button.textContent = 'Backdrop: ' + BGLABEL[b];
-  try { localStorage.setItem('rosterBg', b); } catch (_) {}
+    BGS.forEach(x => document.body.classList.remove('bg-' + x));
+    document.body.classList.add('bg-' + b);
+    const button = document.getElementById('bg');
+    if (button)
+        button.textContent = 'Backdrop: ' + BGLABEL[b];
+    try {
+        localStorage.setItem('rosterBg', b);
+    }
+    catch { }
 }
 document.getElementById('bg')?.addEventListener('click', () => {
-  const cur = BGS.find(x => document.body.classList.contains('bg-' + x)) || 'checker';
-  applyBg(BGS[(BGS.indexOf(cur) + 1) % BGS.length]);
+    const cur = BGS.find(x => document.body.classList.contains('bg-' + x)) ?? 'checker';
+    applyBg(BGS[(BGS.indexOf(cur) + 1) % BGS.length]);
 });
 // scrollTo, not scrollIntoView: the latter aligns with the viewport top, which
 // sits behind the sticky header, so Top stopped one header short.
-document.getElementById('top')?.addEventListener('click',
-  () => scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }));
-document.getElementById('bot')?.addEventListener('click',
-  () => scrollTo({ top: document.body.scrollHeight, behavior: RM ? 'auto' : 'smooth' }));
-
+document.getElementById('top')?.addEventListener('click', () => scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }));
+document.getElementById('bot')?.addEventListener('click', () => scrollTo({ top: document.body.scrollHeight, behavior: RM ? 'auto' : 'smooth' }));
 let saved = 'checker';
-try { saved = localStorage.getItem('rosterBg') || 'checker'; } catch (_) {}
-applyBg(BGS.includes(saved) ? saved : 'checker');
+try {
+    saved = localStorage.getItem('rosterBg') || 'checker';
+}
+catch { }
+applyBg(isGalleryBackdrop(saved) ? saved : 'checker');
 applyAnim();
