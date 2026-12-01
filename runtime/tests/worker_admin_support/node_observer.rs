@@ -50,12 +50,23 @@ fn main() {
         use std::os::windows::io::AsHandle;
         std::fs::File::from(std::io::stdin().as_handle().try_clone_to_owned().unwrap())
     };
-    let regular = input.metadata().is_ok_and(|metadata| metadata.is_file());
     #[cfg(unix)]
-    {
+    let regular = {
         use std::os::unix::fs::FileTypeExt;
         assert!(input.metadata().unwrap().file_type().is_fifo());
-    }
+        input.metadata().is_ok_and(|metadata| metadata.is_file())
+    };
+    #[cfg(windows)]
+    let regular = {
+        use std::os::windows::io::AsRawHandle;
+        unsafe extern "system" {
+            fn GetFileType(file: *mut core::ffi::c_void) -> u32;
+        }
+        // SAFETY: `input` owns a live OS handle for the duration of this call.
+        let kind = unsafe { GetFileType(input.as_raw_handle()) };
+        assert_eq!(kind, 3); // FILE_TYPE_PIPE
+        kind == 1 // FILE_TYPE_DISK
+    };
     let seekable = input.stream_position().is_ok();
     let mut bytes = vec![];
     input.read_to_end(&mut bytes).unwrap();

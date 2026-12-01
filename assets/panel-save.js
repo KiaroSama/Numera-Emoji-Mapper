@@ -137,17 +137,6 @@ function clearAlertIfClean(){
   if(pendingOrder === null && pendingSel === null) setAlert(null);
 }
 
-async function refreshToken(signal){
-  const res = await fetch('/', {cache:'no-store', signal});
-  if(!res.ok) return false;
-  const html = await res.text();
-  if(signal.aborted) return false;
-  const m = /const TOKEN = "([^"]+)"/.exec(html);
-  if(!m) return false;
-  TOK = m[1];
-  return true;
-}
-
 /**
  * POST with the mutation token, refreshing it once on 403.
  *
@@ -205,6 +194,17 @@ async function apiPost(path, body){
     clearTimeout(timer);
     deadline.catch(()=>{});     // nothing is listening once we are done
   }
+}
+
+async function refreshToken(signal){
+  const res = await fetch('/', {cache:'no-store', signal});
+  if(!res.ok) return false;
+  const html = await res.text();
+  if(signal.aborted) return false;
+  const m = /const TOKEN = "([^"]+)"/.exec(html);
+  if(!m) return false;
+  TOK = m[1];
+  return true;
 }
 
 /**

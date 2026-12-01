@@ -66,7 +66,13 @@ pub fn run(config: &Config, args: &[String], log: &RunLog) -> Result<u8, String>
         }
     }
     let base = config.value("COLLECTION_PACK_BASE");
-    let pending = catalog_pending(&config.root.join("collection/catalog.db"), base)?;
+    let pending = match catalog_pending(&config.root.join("collection/catalog.db"), base) {
+        Ok(pending) => pending,
+        Err(error) => {
+            log.event("WARNING", "status", &error);
+            None
+        }
+    };
     match pending {
         None => println!("skip  catalog: no readable catalog or COLLECTION_PACK_BASE unset"),
         Some(0) => println!("ok    catalog: every included emoji is published to {base}"),
