@@ -86,5 +86,6 @@ fn json_valued_placeholders_in_labels_cannot_break_panel_boot_data() {
     assert!(!raw.contains('&'));
     assert!(!raw.contains('\u{2028}'));
     assert!(!raw.contains('\u{2029}'));
-    assert_eq!(page.matches("<script>").count(), 1);
+    assert_eq!(page.matches("<script>").count(), 0);
+    assert_eq!(page.matches("<script nonce=\"").count(), 1);
 }
