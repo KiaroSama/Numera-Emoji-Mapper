@@ -163,7 +163,7 @@ test("test_panel_queues.UnsavedSelectionIsProtected.test_a_selection_really_reac
   (await page.evaluate("window.__toggle(1)"));
   let key = (await page.evaluate("ITEMS[1].key"));
   (await page.evaluate("window.__save()"));
-  (await page.waitForFunction("window.__dirty() === false", null, {timeout: 15000}));
+  (await page.waitForFunction(() => window.__dirty() === false, null, {timeout: 15000}));
   assert.ok(panel.excludedInDb().has(key));
 });
 

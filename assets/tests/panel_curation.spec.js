@@ -207,7 +207,7 @@ test("test_panel_curation.CurationControls.test_hold_save_and_reload_use_the_rea
   (await page.locator(".card .pick").first().click());
   (await page.click("#toHold"));
   (await page.click("#save"));
-  (await page.waitForFunction("pendingSel===null && !selDirty()"));
+  (await page.waitForFunction(() => pendingSel === null && !selDirty()));
   assert.deepEqual(panel.excludedInDb(), new Set([held_key]));
   (await page.reload({waitUntil: "load"}));
   assert.deepEqual((await page.locator("#holdCards .hcard").count()), 1);
@@ -223,7 +223,7 @@ test("test_panel_curation.CurationControls.test_hold_save_and_reload_use_the_rea
       .toEqual(reversed);
     await page.click("#save");
     await expect.poll(() => panel.dbOrder(), {timeout: 5000}).toEqual(reversed);
-    await page.waitForFunction("pendingOrder === null && pendingSel === null");
+    await page.waitForFunction(() => pendingOrder === null && pendingSel === null);
     assert.equal(await page.evaluate("__unload()"), false);
     await page.reload({waitUntil: "load"});
     assert.deepEqual(await page.evaluate("ITEMS.filter(item => !item.isLogo).map(item => item.key)"), reversed);
