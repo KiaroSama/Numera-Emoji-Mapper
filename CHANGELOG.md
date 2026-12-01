@@ -19,15 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Redact overlapping credential spans and rendered Telegram handles. Harden Worker authentication and logging, Worker admin credential handling, and webhook URL validation.
 - Restrict Curate to loopback origins, check write credentials before reading request bodies, limit served assets and payload sizes, and validate gallery links and labels.
-- Reject partial Worker announcement settings and split long direct Telegram messages. Bring the native emoji bot closer to Worker behavior.
-- Make catalog position migration transactional and report catalog access failures in `status`. Harden coin retry handling, pack export paths, preview staging, and lock cleanup.
-- Tighten native codec and WebP bounds and signal scanner descendants before reaping the Unix process-group leader. Allow known runtime state during standalone package verification.
-- Improve Curate and gallery focus, status feedback, and reduced-motion behavior. Keep blocking catalog and disk work off the panel's async request path.
+- Enforce HTTPS on remote Worker announcement URLs, require both keys when calling the Worker directly, and split long direct Telegram messages. Bring the native emoji bot closer to Worker behavior.
+- Make catalog position migration transactional and report catalog access failures in `status --json`. Harden coin retry handling, pack export paths, preview staging, and lock cleanup.
+- Tighten native codec and WebP bounds, guard ELF header arithmetic against overflow, roll over occupied full sets during collection publish, and signal scanner descendants before reaping the Unix process-group leader. Allow known runtime state during standalone package verification.
+- Improve Curate and gallery focus, keyboard wrap past logo cards, Escape-to-reset in search, status feedback, and reduced-motion behavior. Keep blocking catalog and disk work off the panel's async request path.
 
 ### Changed
-- Pin workflow actions to full commit SHAs, cache dependency and Chromium downloads, and use `rust-toolchain.toml` as the toolchain source. The push Gitleaks scan remains required.
+- Pin workflow actions to full commit SHAs, cache dependency and Chromium downloads, verify signed release archives with `verify-release` during signing, and use `rust-toolchain.toml` as the toolchain source. The push Gitleaks scan remains required.
 - Extend `numera-dev check` to run both Rust tool suites, type-check panel and gallery scripts, and cover Worker smoke and launcher contracts. Use condition-based browser test waits and keep tool test fixtures in project scratch storage.
-- Update `url` to 2.5.9, replace `chrono` with `jiff`, and scope the security tooling's direct `libc` dependency to Unix. Keep the pinned rlottie renderer while its replacement is evaluated separately.
+- Update `url` to 2.5.9, adopt `jiff` across new time handling (retaining `chrono` only for panel refresh timestamps), and scope the security tooling's direct `libc` dependency to Unix. Keep the pinned rlottie renderer while its replacement is evaluated separately.
 - Split oversized modules without retiring test identities. Consolidate shared CLI and HTTP helpers, use UTF-8 launcher input, and record safe launch-failure details.
 - Refresh the standalone Rust architecture notes, CLI guide, contribution templates, and third-party notices. Release archives retain protected signing for all four supported targets.
 

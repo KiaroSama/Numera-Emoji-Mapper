@@ -58,7 +58,10 @@ pub fn worker(
         return Err("WORKER_PUBLISH_URL and WORKER_PUBLISH_SECRET must both be set".into());
     }
     let parsed = reqwest::Url::parse(url).map_err(|_| "invalid worker publish URL")?;
-    if !["http", "https"].contains(&parsed.scheme())
+    let is_https = parsed.scheme() == "https";
+    let is_loopback_http =
+        parsed.scheme() == "http" && crate::http_policy::is_numeric_loopback_url(&parsed);
+    if (!is_https && !is_loopback_http)
         || !parsed.username().is_empty()
         || parsed.password().is_some()
     {
@@ -176,6 +179,21 @@ fn list_chunks_account_for_surrogate_pairs_and_separators() {
         chunk_lines(&["note".into(), "".into(), "pack".into()], 4096).unwrap(),
         ["note\n\npack"]
     );
+}
+
+#[cfg(test)]
+#[test]
+fn worker_rejects_remote_plaintext_http_url() {
+    let env = BTreeMap::from([
+        (
+            "WORKER_PUBLISH_URL".into(),
+            "http://example.invalid/publish".into(),
+        ),
+        ("WORKER_PUBLISH_SECRET".into(), "fixture-secret".into()),
+    ]);
+    let config = Config::load_with_environment(std::path::PathBuf::from("."), &env).unwrap();
+    let err = worker(&config, &[], "coin", "", "cards", 1.0).unwrap_err();
+    assert_eq!(err, "unsupported worker publish URL");
 }
 
 pub fn packs(

@@ -18,10 +18,14 @@ fn sidecar(path: &Path, suffix: &str) -> PathBuf {
 
 fn regular(path: &Path, label: &str) -> Result<File, String> {
     super::reject_links(path).map_err(|_| format!("{label} cannot follow links"))?;
-    if !std::fs::metadata(path).is_ok_and(|meta| meta.is_file()) {
+    let file = File::open(path).map_err(|e| format!("cannot open {label}: {e}"))?;
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("cannot inspect {label}: {e}"))?;
+    if !meta.is_file() {
         return Err(format!("{label} is missing or is not a regular file"));
     }
-    File::open(path).map_err(|e| format!("cannot open {label}: {e}"))
+    Ok(file)
 }
 
 fn read(path: &Path, label: &str, limit: u64) -> Result<Vec<u8>, String> {
@@ -142,14 +146,32 @@ pub fn run(args: &[String]) -> Result<(), String> {
 }
 
 #[cfg(test)]
-#[test]
-fn checksum_rejects_another_archive() {
-    let expected = "a".repeat(64);
-    let sum = format!("{expected}  release.zip\n");
-    assert_eq!(
-        checksum(sum.as_bytes(), Path::new("release.zip")).unwrap(),
-        expected
-    );
-    assert!(checksum(sum.as_bytes(), Path::new("other.zip")).is_err());
-    assert!(checksum(b"not a checksum", Path::new("release.zip")).is_err());
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checksum_rejects_another_archive() {
+        let expected = "a".repeat(64);
+        let sum = format!("{expected}  release.zip\n");
+        assert_eq!(
+            checksum(sum.as_bytes(), Path::new("release.zip")).unwrap(),
+            expected
+        );
+        assert!(checksum(sum.as_bytes(), Path::new("other.zip")).is_err());
+        assert!(checksum(b"not a checksum", Path::new("release.zip")).is_err());
+    }
+
+    #[test]
+    fn embedded_publisher_key_decodes_and_rejects_bad_signature() {
+        let record: serde_json::Value = serde_json::from_str(PUBLISHER).unwrap();
+        let pem = record["public_key_pem"].as_str().unwrap();
+        let key = public_key(pem).unwrap();
+        assert!(key.len() > 300);
+        let hash = digest::digest(&digest::SHA256, b"fixture archive bytes");
+        assert!(
+            signature::UnparsedPublicKey::new(&signature::RSA_PKCS1_2048_8192_SHA256, &key)
+                .verify_digest(&hash, &[0_u8; 384])
+                .is_err()
+        );
+    }
 }

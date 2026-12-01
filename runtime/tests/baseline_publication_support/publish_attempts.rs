@@ -313,3 +313,29 @@ fn retry_without_expected_before_stops_on_ambiguous_transport() {
     });
     assert_eq!(std::fs::read(f.data.join("catalog.db")).unwrap(), before);
 }
+
+#[test]
+fn adopted_full_occupied_set_rolls_over_to_next_pack() {
+    let mut f = Fixture::empty();
+    seed(&mut f, 2, "SRC-");
+    let mut model = Model::ordinary();
+    model
+        .sets
+        .insert(SET.into(), vec![sticker("SRC-item0", "cid-a")]);
+    let bot = Bot::new(model);
+    let mut state = f.state();
+    let mut options = f.options();
+    options.per_set = 1;
+    let second = f.keys[1].clone();
+    f.keys = vec![second.clone()];
+    f.publish(&bot, &Images::default(), &mut state, &options)
+        .unwrap();
+    bot.edit(|m| {
+        assert_eq!(m.sets[SET].len(), 1);
+        assert_eq!(m.sets[SET2].len(), 1);
+    });
+    assert_eq!(state["sets"].as_array().unwrap().len(), 2);
+    assert_eq!(state["sets"][0]["live"], 1);
+    assert_eq!(state["sets"][1]["name"], SET2);
+    assert_eq!(state["sets"][1]["keys"], json!([second]));
+}

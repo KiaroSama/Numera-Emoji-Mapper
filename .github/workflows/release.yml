@@ -237,6 +237,14 @@ jobs:
             echo "Tamper rejection failed for ${archive}" >&2
             exit 1
           fi
+          "$exe" verify-release "$archive"
+          tamper_hash="$(sha256sum "$work/tampered.zip" | awk '{print $1}')"
+          printf '%s  tampered.zip\n' "$tamper_hash" > "$work/tampered.zip.sha256"
+          cp "${archive}.sig" "$work/tampered.zip.sig"
+          if "$exe" verify-release "$work/tampered.zip" >/dev/null 2>&1; then
+            echo "Native verify-release tamper rejection failed for ${archive}" >&2
+            exit 1
+          fi
       - name: Verify signed Windows binary version metadata
         if: runner.os == 'Windows'
         uses: ./.github/actions/windows-binary-versions

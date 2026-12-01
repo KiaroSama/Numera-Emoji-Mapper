@@ -15,12 +15,6 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-fn take(args: &[String], i: &mut usize) -> Result<String, String> {
-    *i += 1;
-    args.get(*i)
-        .cloned()
-        .ok_or("option requires a value".into())
-}
 fn read(path: &Path, default: Value) -> Result<Value, String> {
     match std::fs::symlink_metadata(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(default),
@@ -60,44 +54,60 @@ pub(crate) fn run_with_factories<M: crate::media_adapter::MediaCodec>(
         "user_id":config.integer("PACK_OWNER_USER_ID",0,0,i64::MAX)});
     let mut i = 0;
     while i < args.len() {
-        match args[i].as_str() {
-            "--base" => options["base"] = json!(take(args, &mut i)?),
-            "--title" => options["title"] = json!(take(args, &mut i)?),
-            "--token-env" => options["token_env"] = json!(take(args, &mut i)?),
-            "--data-dir" => options["data"] = json!(take(args, &mut i)?),
-            "--formats" => options["formats"] = json!(take(args, &mut i)?),
-            "--emoji" => options["emoji"] = json!(take(args, &mut i)?),
-            "--brand-logo" => options["logo"] = json!(take(args, &mut i)?),
+        let (flag, inline) = crate::cli_args::split_flag(&args[i]);
+        match flag {
+            "--base" => {
+                options["base"] = json!(crate::cli_args::take_value(args, &mut i, inline, flag)?)
+            }
+            "--title" => {
+                options["title"] = json!(crate::cli_args::take_value(args, &mut i, inline, flag)?)
+            }
+            "--token-env" => {
+                options["token_env"] =
+                    json!(crate::cli_args::take_value(args, &mut i, inline, flag)?)
+            }
+            "--data-dir" => {
+                options["data"] = json!(crate::cli_args::take_value(args, &mut i, inline, flag)?)
+            }
+            "--formats" => {
+                options["formats"] = json!(crate::cli_args::take_value(args, &mut i, inline, flag)?)
+            }
+            "--emoji" => {
+                options["emoji"] = json!(crate::cli_args::take_value(args, &mut i, inline, flag)?)
+            }
+            "--brand-logo" => {
+                options["logo"] = json!(crate::cli_args::take_value(args, &mut i, inline, flag)?)
+            }
             "--per-set" => {
                 options["per_set"] = json!(
-                    take(args, &mut i)?
+                    crate::cli_args::take_value(args, &mut i, inline, flag)?
                         .parse::<u64>()
                         .map_err(|_| "invalid --per-set")?
                 )
             }
             "--user-id" => {
                 options["user_id"] = json!(
-                    take(args, &mut i)?
+                    crate::cli_args::take_value(args, &mut i, inline, flag)?
                         .parse::<u64>()
                         .map_err(|_| "invalid --user-id")?
                 )
             }
             "--into-pack" => {
                 options["into_pack"] = json!(
-                    take(args, &mut i)?
+                    crate::cli_args::take_value(args, &mut i, inline, flag)?
                         .parse::<u64>()
                         .ok()
                         .filter(|n| *n > 0)
                         .ok_or("invalid --into-pack")?
                 )
             }
-            "--new-set" => options["new_set"] = json!(true),
-            "--mixed" => options["mixed"] = json!(true),
-            "--repaint" => options["repaint"] = json!(true),
-            "--dry-run" => options["dry_run"] = json!(true),
-            "--preflight" => options["preflight"] = json!(true),
-            "--no-brand-logo" => options["no_logo"] = json!(true),
-            other => return Err(format!("unknown build-collection option: {other}")),
+            "--new-set" if inline.is_none() => options["new_set"] = json!(true),
+            "--mixed" if inline.is_none() => options["mixed"] = json!(true),
+            "--repaint" if inline.is_none() => options["repaint"] = json!(true),
+            "--dry-run" if inline.is_none() => options["dry_run"] = json!(true),
+            "--preflight" if inline.is_none() => options["preflight"] = json!(true),
+            "--no-brand-logo" if inline.is_none() => options["no_logo"] = json!(true),
+            _ => return Err(format!("unknown build-collection option: {}", args[i])),
         }
         i += 1;
     }
