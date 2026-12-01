@@ -28,12 +28,12 @@ fn refreshed() -> Value {
         http::ok(json!({"stickers":[]}))
     });
     let log = RunLog::open(&r.0, "one-family", vec![]);
-    let code=run_with(&c,&["--refresh".into(),"--family".into(),"coins".into()],&log,|token|{assert_eq!(token,http::TOKEN);Ok(b.telegram())},|rec,_,fam,_,_,_|Ok(json!({"set_name":rec["name"],"title":"C 1","family":fam,"pack_index":1,"link":"l","captured_utc":UTC,"count":1,"emoji":[{"custom_emoji_id":"c-new","slot":0,"index":0,"source_emoji_ids":["src-c"],"previous_custom_emoji_ids":[],"format":"static"}]})),|_|Ok(serde_json::from_str(NOW).unwrap()),native_media).unwrap();
+    let code=run_with(&c,&["--refresh".into(),"--family".into(),"coins".into()],&log,|token|{assert_eq!(token,http::TOKEN);Ok(b.telegram())},|rec,_,fam,_,_,_|Ok(json!({"set_name":rec["name"],"title":"C 1","family":fam,"pack_index":1,"link":"https://t.me/addemoji/coin1_by_bot","captured_utc":UTC,"count":1,"emoji":[{"custom_emoji_id":"c-new","slot":0,"index":0,"source_emoji_ids":["src-c"],"previous_custom_emoji_ids":[],"format":"static"}]})),|_|Ok(serde_json::from_str(NOW).unwrap()),native_media).unwrap();
     assert_eq!(code, 0);
     assert_eq!(b.methods(), vec!["getStickerSet"]);
     crate::baseline_packs_support::read(&r.0.join("packs/index.json"))
 }
-const OLD: &str = r#"{"packs": [{"set_name": "gen1_by_bot", "title": "G 1", "family": "general", "pack_index": 1, "link": "l", "count": 1}, {"set_name": "coin1_by_bot", "title": "C 1", "family": "coins", "pack_index": 1, "link": "l", "count": 1}], "by_current_id": {"g1": {"set": "gen1_by_bot", "slot": 0, "index": 0}, "c-old": {"set": "coin1_by_bot", "slot": 0, "index": 0}}, "by_source_id": {"src-g": "g1", "src-c": "c-old"}, "by_previous_id": {"g0": "g1"}, "inputs": {"catalog.db": [1, 1], "publish_state.json": [2, 2], "rebuild_dedup_state.json": [3, 3], "ticker_to_id.json": [4, 4]}}"#;
+const OLD: &str = r#"{"packs": [{"set_name": "gen1_by_bot", "title": "G 1", "family": "general", "pack_index": 1, "link": "https://t.me/addemoji/gen1_by_bot", "count": 1}, {"set_name": "coin1_by_bot", "title": "C 1", "family": "coins", "pack_index": 1, "link": "https://t.me/addemoji/coin1_by_bot", "count": 1}], "by_current_id": {"g1": {"set": "gen1_by_bot", "slot": 0, "index": 0}, "c-old": {"set": "coin1_by_bot", "slot": 0, "index": 0}}, "by_source_id": {"src-g": "g1", "src-c": "c-old"}, "by_previous_id": {"g0": "g1"}, "inputs": {"catalog.db": [1, 1], "publish_state.json": [2, 2], "rebuild_dedup_state.json": [3, 3], "ticker_to_id.json": [4, 4]}}"#;
 const NOW: &str = r#"{"catalog.db": [9, 9], "publish_state.json": [9, 9], "rebuild_dedup_state.json": [5, 5], "ticker_to_id.json": [6, 6]}"#;
 
 // Original: tests.test_pack_manifest.AOneFamilyRefreshKeepsTheOther.test_the_general_family_and_its_lookups_survive

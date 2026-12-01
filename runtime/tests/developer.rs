@@ -553,7 +553,7 @@ fn optional_check_reasons_are_independent() {
         ..Options::default()
     };
     let (_, disabled) = developer::plan_report(&root.0, &Command::Check(options), &tools).unwrap();
-    assert_eq!(disabled.len(), 4);
+    assert_eq!(disabled.len(), 7);
     assert!(disabled.iter().all(|(_, reason)| *reason == "--no-web"));
     let command = Command::Check(Options::default());
     let (_, missing) = developer::plan_report(&root.0, &command, &tools).unwrap();
