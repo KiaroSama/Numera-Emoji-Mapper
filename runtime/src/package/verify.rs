@@ -116,7 +116,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         return Err(USAGE.into());
     }
     let (mut sig, mut sum, mut key) = (None, None, None);
-    for pair in options.chunks_exact(2) {
+    for pair in options.as_chunks::<2>().0 {
         let option = match pair[0].as_str() {
             "--sig" => &mut sig,
             "--sha256" => &mut sum,
