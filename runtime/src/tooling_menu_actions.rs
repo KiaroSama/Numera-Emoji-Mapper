@@ -18,7 +18,7 @@ fn document(path: &Path) -> Result<Option<Value>> {
         Err(_) => return Err("cannot inspect launcher state".into()),
     };
     if !metadata.is_file() || metadata.len() > 2 * 1024 * 1024 {
-        return Err("launcher state must be a regular file under2MiB".into());
+        return Err("launcher state must be a regular file under 2 MiB".into());
     }
     let file = std::fs::File::open(path).map_err(|_| "cannot read launcher state")?;
     if !file

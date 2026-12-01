@@ -42,7 +42,7 @@ where
     W: FnMut(Duration) -> Result<(), String>,
 {
     if pages == 0 {
-        return Err("pages must be at least1".into());
+        return Err("pages must be at least 1".into());
     }
     crate::coin_provider_stage::physical(directory)?;
     let png = directory.join("logos/png");

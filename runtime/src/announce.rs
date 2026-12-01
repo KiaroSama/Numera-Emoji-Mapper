@@ -65,27 +65,25 @@ pub fn worker(
         return Err("unsupported worker publish URL".into());
     }
     let hermetic = std::env::var("NUMERA_EMOJI_MAPPER_NO_DOTENV").as_deref() == Ok("1");
-    if hermetic && !["127.0.0.1", "::1", "[::1]"].contains(&parsed.host_str().unwrap_or("")) {
+    if hermetic && !crate::http_policy::is_numeric_loopback_url(&parsed) {
         return Err("native tests may connect only to numeric loopback hosts".into());
     }
-    let mut builder = reqwest::blocking::Client::builder()
-        .user_agent(concat!("numera-emoji/", env!("CARGO_PKG_VERSION")))
-        .timeout(timeout)
-        .connect_timeout(Duration::from_secs(15).min(timeout))
-        .redirect(reqwest::redirect::Policy::none())
-        .retry(reqwest::retry::never());
-    if hermetic {
-        builder = builder.no_proxy();
-    }
-    let client = builder
-        .build()
-        .map_err(|_| "cannot initialize worker announcement client")?;
+    let client = crate::http_policy::blocking_client(
+        timeout,
+        Some(Duration::from_secs(15).min(timeout)),
+        hermetic,
+    )
+    .map_err(|_| "cannot initialize worker announcement client")?;
     let mut body = json!({"bot":bot,"packs":packs,"style":style});
     if !note.is_empty() {
         body["note"] = json!(note);
     }
     let response = client
         .post(parsed)
+        .header(
+            reqwest::header::USER_AGENT,
+            concat!("numera-emoji/", env!("CARGO_PKG_VERSION")),
+        )
         .bearer_auth(secret)
         .json(&body)
         .send()
@@ -139,6 +137,47 @@ pub fn links_chat_id(config: &Config, owner: u64) -> Result<String, String> {
     }
 }
 
+fn chunk_lines(lines: &[String], limit: usize) -> Result<Vec<String>, String> {
+    let mut chunks = Vec::new();
+    let mut chunk = String::new();
+    let mut length = 0;
+    for line in lines {
+        let units = line.encode_utf16().count();
+        if units > limit {
+            return Err("announcement line exceeds Telegram's message limit".into());
+        }
+        if length + 1 + units > limit && !chunk.is_empty() {
+            chunks.push(std::mem::take(&mut chunk));
+            length = 0;
+        }
+        if !chunk.is_empty() {
+            chunk.push('\n');
+            length += 1;
+        }
+        chunk.push_str(line);
+        length += units;
+    }
+    if !chunk.is_empty() {
+        chunks.push(chunk);
+    }
+    Ok(chunks)
+}
+
+#[cfg(test)]
+#[test]
+fn list_chunks_account_for_surrogate_pairs_and_separators() {
+    let line = "🟢".repeat(2048);
+    assert_eq!(
+        chunk_lines(&[line.clone(), "more".into()], 4096).unwrap(),
+        [line, "more".into()]
+    );
+    assert!(chunk_lines(&["🟢".repeat(2049)], 4096).is_err());
+    assert_eq!(
+        chunk_lines(&["note".into(), "".into(), "pack".into()], 4096).unwrap(),
+        ["note\n\npack"]
+    );
+}
+
 pub fn packs(
     config: &Config,
     tg: &Telegram,
@@ -187,7 +226,9 @@ pub fn packs(
                 .unwrap_or(name);
             lines.push(format!("{title}. https://t.me/addemoji/{name}"));
         }
-        send(lines.join("\n"))?;
+        for chunk in chunk_lines(&lines, 4096)? {
+            send(chunk)?;
+        }
     } else {
         if !note.is_empty() {
             send(note.into())?;

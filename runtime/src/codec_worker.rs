@@ -371,7 +371,7 @@ pub fn run(root: &Path, arguments: &[String]) -> i32 {
         let metadata = std::fs::symlink_metadata(&request_path)
             .map_err(|_| "codec request must be a regular file".to_owned())?;
         if !metadata.is_file() || metadata.file_type().is_symlink() || metadata.len() > 65536 {
-            return Err("codec request must be a regular non-symlink file under64KiB".into());
+            return Err("codec request must be a regular non-symlink file under 64 KiB".into());
         }
         if std::fs::symlink_metadata(&response_path).is_ok() {
             return Err("codec response already exists".into());
@@ -383,7 +383,7 @@ pub fn run(root: &Path, arguments: &[String]) -> i32 {
             .read_to_end(&mut bytes)
             .map_err(|_| "cannot read codec request".to_owned())?;
         if bytes.len() > 65536 {
-            return Err("codec request exceeds64KiB".into());
+            return Err("codec request exceeds 64 KiB".into());
         }
         let operation = serde_json::from_slice::<Value>(&bytes)
             .map_err(|_| crate::codec_error::CodecError::value("invalid codec request JSON"))
@@ -429,7 +429,7 @@ pub fn run(root: &Path, arguments: &[String]) -> i32 {
         let encoded =
             serde_json::to_vec(&reply.envelope).map_err(|_| "cannot serialize codec response")?;
         if encoded.len() > 65536 {
-            return Err("codec response exceeds64KiB".into());
+            return Err("codec response exceeds 64 KiB".into());
         }
         let (staged, mut output) = staged_response(&response_parent)?;
         let persisted = output.write_all(&encoded).and_then(|_| output.sync_all());

@@ -52,6 +52,7 @@ impl Events {
             "panel-actions.js",
             "panel-holding.js",
             "panel-draft.js",
+            "panel-filter.js",
             "window",
             "promise",
         ];

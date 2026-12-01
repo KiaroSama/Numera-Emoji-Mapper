@@ -13,6 +13,15 @@ use std::{
     time::{Duration, Instant},
 };
 
+fn test_tempdir() -> tempfile::TempDir {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../logs/tmp");
+    fs::create_dir_all(&root).unwrap();
+    tempfile::Builder::new()
+        .prefix("numera-ci-")
+        .tempdir_in(root)
+        .unwrap()
+}
+
 fn finding(identity: &(&str, &str, u64, &str)) -> Finding {
     Finding {
         rule: identity.0.into(),
@@ -208,7 +217,7 @@ fn archive(entries: &[(&str, tar::EntryType)]) -> Vec<u8> {
 
 #[test]
 fn archive_extraction_selects_only_one_regular_expected_member() {
-    let temporary = tempfile::tempdir().unwrap();
+    let temporary = test_tempdir();
     let binary = temporary.path().join("scanner");
     let bytes = archive(&[
         ("ignored", tar::EntryType::Regular),
@@ -232,7 +241,13 @@ fn archive_extraction_selects_only_one_regular_expected_member() {
         assert!(extract_binary(&archive(&entries), &temporary.path().join("refused")).is_err());
         assert!(!temporary.path().join("refused").exists());
     }
-    assert!(verify_archive(b"untrusted-download").is_err());
+    assert!(
+        verify_archive(
+            b"untrusted-download",
+            archive_for("linux", "x86_64").unwrap().sha256
+        )
+        .is_err()
+    );
     assert!(extract_binary(b"invalid gzip", &temporary.path().join("invalid")).is_err());
 }
 
@@ -258,7 +273,7 @@ fn fixture_git(root: &Path, arguments: &[&str]) -> String {
 
 #[test]
 fn real_git_proves_only_unchanged_merge_line_origins() {
-    let temporary = tempfile::tempdir().unwrap();
+    let temporary = test_tempdir();
     let root = temporary.path().join("repository");
     fs::create_dir(&root).unwrap();
     fixture_git(&root, &["init", "-b", "main"]);
@@ -409,7 +424,7 @@ fn bounded_child_fixture() {
             std::io::stderr().flush().unwrap();
             std::process::exit(0);
         }
-        "tree" => {
+        "tree" | "exited-tree" => {
             let pid_file = std::env::var_os("NUMERA_CI_BOUNDED_PID").unwrap();
             let mut leaf = child_fixture("leaf", Path::new(&pid_file))
                 .stdin(Stdio::null())
@@ -417,6 +432,18 @@ fn bounded_child_fixture() {
                 .stderr(Stdio::null())
                 .spawn()
                 .unwrap();
+            if mode == "exited-tree" {
+                let deadline = Instant::now() + Duration::from_secs(2);
+                while !Path::new(&pid_file).is_file() && Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                if Path::new(&pid_file).is_file() {
+                    std::process::exit(0);
+                }
+                let _ = leaf.kill();
+                let _ = leaf.wait();
+                std::process::exit(1);
+            }
             let _ = leaf.wait();
             std::process::exit(0);
         }
@@ -436,7 +463,7 @@ fn bounded_child_fixture() {
 #[cfg(unix)]
 #[test]
 fn private_child_output_and_process_tree_are_bounded() {
-    let temporary = tempfile::tempdir().unwrap();
+    let temporary = test_tempdir();
     let pid_file = temporary.path().join("descendant.pid");
     let output = bounded(
         &mut child_fixture("output", &pid_file),
@@ -459,14 +486,34 @@ fn private_child_output_and_process_tree_are_bounded() {
         .is_err()
     );
     assert!(started.elapsed() < Duration::from_secs(3));
-    let pid: i32 = fs::read_to_string(pid_file)
+    assert_fixture_process_exited(&pid_file);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn an_exited_scanner_leader_reclaims_its_live_group_before_reaping() {
+    let temporary = test_tempdir();
+    let pid_file = temporary.path().join("descendant.pid");
+    let output = bounded(
+        &mut child_fixture("exited-tree", &pid_file),
+        Duration::from_secs(3),
+        temporary.path(),
+    )
+    .unwrap();
+    assert!(output.status.success());
+    assert_fixture_process_exited(&pid_file);
+}
+
+#[cfg(unix)]
+fn assert_fixture_process_exited(pid_file: &Path) {
+    let _pid: i32 = fs::read_to_string(pid_file)
         .expect("real descendant started before timeout")
         .parse()
         .unwrap();
     #[cfg(target_os = "linux")]
     {
         // SAFETY: this only opens/observes the recorded fixture PID, never signals another owner.
-        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) } as i32;
+        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, _pid, 0) } as i32;
         if fd < 0 {
             assert_eq!(
                 std::io::Error::last_os_error().raw_os_error(),
@@ -483,9 +530,58 @@ fn private_child_output_and_process_tree_are_bounded() {
             unsafe { libc::close(fd) };
             assert_eq!(
                 observed, 1,
-                "owned descendant survived the bounded process-group timeout"
+                "owned descendant survived scanner group cleanup"
             );
             assert_ne!(ready.revents & libc::POLLIN, 0);
         }
     }
+}
+
+#[test]
+fn scanner_archives_pin_all_four_supported_platforms() {
+    for (os, arch, suffix, pin_start) in [
+        ("linux", "x86_64", "linux_x64.tar.gz", "551f6fc8"),
+        ("linux", "aarch64", "linux_arm64.tar.gz", "e4a487ee"),
+        ("windows", "x86_64", "windows_x64.zip", "d29144de"),
+        ("windows", "aarch64", "windows_arm64.zip", "b95f5e4f"),
+    ] {
+        let pin = archive_for(os, arch).unwrap();
+        assert_eq!(pin.suffix, suffix);
+        assert_eq!(pin.sha256.len(), 64);
+        assert!(pin.sha256.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        assert!(pin.sha256.starts_with(pin_start));
+        assert!(verify_archive(b"wrong archive", pin.sha256).is_err());
+        assert_eq!(
+            pin.binary,
+            if os == "windows" {
+                "gitleaks.exe"
+            } else {
+                "gitleaks"
+            }
+        );
+    }
+    assert!(archive_for("windows", "x86").is_none());
+    assert!(archive_for("macos", "aarch64").is_none());
+}
+
+#[test]
+fn zip_extraction_writes_only_the_named_windows_executable() {
+    use std::io::{Cursor, Write};
+    let temporary = test_tempdir();
+    let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, bytes) in [
+        ("outside/gitleaks.exe", b"decoy"),
+        ("gitleaks.exe", b"exact"),
+    ] {
+        writer
+            .start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(bytes).unwrap();
+    }
+    let archive = writer.finish().unwrap().into_inner();
+    let binary = temporary.path().join("gitleaks.exe");
+    super::scanner::extract_zip_binary(&archive, &binary).unwrap();
+    assert_eq!(fs::read(&binary).unwrap(), b"exact");
+    assert_eq!(fs::read_dir(temporary.path()).unwrap().count(), 1);
+    assert!(super::scanner::extract_zip_binary(&archive, &binary).is_err());
 }

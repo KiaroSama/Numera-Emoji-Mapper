@@ -38,13 +38,24 @@ impl Default for Retry {
         }
     }
 }
+#[cfg(test)]
+#[test]
+fn invalid_retry_after_uses_backoff() {
+    for header in ["-1", "-inf", "inf", "NaN"] {
+        assert_eq!(
+            Retry::default().wait(2, Some(header)).unwrap(),
+            Duration::from_secs(8)
+        );
+    }
+}
+
 impl Retry {
     pub fn wait(&self, attempt: u32, header: Option<&str>) -> Result<Duration, String> {
         let fallback = (self.backoff * f64::from(attempt)).min(self.max_backoff);
         let seconds = header
             .and_then(|value| value.trim().parse::<f64>().ok())
+            .filter(|value| value.is_finite() && *value > 0.0)
             .map(|value| value.min(60.0))
-            .filter(|value| *value != 0.0)
             .unwrap_or(fallback);
         if !seconds.is_finite() || seconds < 0.0 {
             return Err("provider retry wait must be finite and nonnegative".into());
@@ -86,10 +97,6 @@ where
     Ok(None)
 }
 
-fn numeric_loopback(url: &reqwest::Url) -> bool {
-    matches!(url.host_str(), Some("127.0.0.1" | "::1" | "[::1]"))
-}
-
 /// Keep test routing explicit and isolated from process-global environment in policy tests.
 pub fn endpoint(
     url: &str,
@@ -110,7 +117,7 @@ pub fn endpoint(
     if let Some(base) = test_base {
         let mut base = reqwest::Url::parse(base).map_err(|_| "invalid provider test origin")?;
         if !matches!(base.scheme(), "http" | "https")
-            || !numeric_loopback(&base)
+            || !crate::http_policy::is_numeric_loopback_url(&base)
             || !base.username().is_empty()
             || base.password().is_some()
             || base.path() != "/"
@@ -124,7 +131,7 @@ pub fn endpoint(
         base.set_query(url.query());
         return Ok(base);
     }
-    if !numeric_loopback(&url) {
+    if !crate::http_policy::is_numeric_loopback_url(&url) {
         return Err("native tests may connect only to numeric loopback hosts".into());
     }
     Ok(url)
@@ -141,18 +148,14 @@ impl ProviderHttp {
         if timeout.is_zero() || timeout > Duration::from_secs(300) {
             return Err("invalid provider timeout".into());
         }
-        let mut builder = Client::builder()
-            .timeout(timeout)
-            .connect_timeout(timeout.min(Duration::from_secs(15)))
-            .redirect(reqwest::redirect::Policy::none())
-            .retry(reqwest::retry::never());
-        if std::env::var("NUMERA_EMOJI_MAPPER_NO_DOTENV").as_deref() == Ok("1") {
-            builder = builder.no_proxy();
-        }
+        let hermetic = std::env::var("NUMERA_EMOJI_MAPPER_NO_DOTENV").as_deref() == Ok("1");
         Ok(Self {
-            client: builder
-                .build()
-                .map_err(|_| "cannot initialize provider HTTP client")?,
+            client: crate::http_policy::blocking_client(
+                timeout,
+                Some(timeout.min(Duration::from_secs(15))),
+                hermetic,
+            )
+            .map_err(|_| "cannot initialize provider HTTP client")?,
             timeout,
             #[cfg(test)]
             retry_clock: None,
@@ -203,7 +206,7 @@ impl ProviderHttp {
                     .read_to_end(&mut bytes)
                     .map_err(|_| "cannot read provider response".to_owned())?;
                 if bytes.len() > 8 * 1024 * 1024 {
-                    return Err("provider response exceeds8MiB".into());
+                    return Err("provider response exceeds 8 MiB".into());
                 }
                 Ok(Reply {
                     status,

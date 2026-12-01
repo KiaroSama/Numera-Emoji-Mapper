@@ -166,6 +166,41 @@ fn typed_reply(
         .map(|_| ())
         .map_err(|e| e.to_string())
 }
+fn menu_command(text: &str) -> bool {
+    let Some(command) = text.split_whitespace().next() else {
+        return false;
+    };
+    let command = match command.split_once('@') {
+        Some((name, bot))
+            if !bot.is_empty() && bot.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') =>
+        {
+            name
+        }
+        _ => command,
+    };
+    matches!(command, "/start" | "/help" | "/menu")
+}
+
+fn normalize_chat(id: i64) -> Option<i64> {
+    match id {
+        0 => None,
+        1.. => format!("-100{id}").parse().ok(),
+        _ => Some(id),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn menu_commands_are_exact_and_channel_ids_are_normalized() {
+    assert!(menu_command("/start args"));
+    assert!(menu_command("/help@YourEmojiBot"));
+    assert!(!menu_command("/helpful"));
+    assert!(!menu_command("/menu@"));
+    assert_eq!(normalize_chat(123), Some(-100123));
+    assert_eq!(normalize_chat(-5), Some(-5));
+    assert_eq!(normalize_chat(0), None);
+}
+
 pub fn handle(
     tg: &Telegram,
     owner: i64,
@@ -174,25 +209,43 @@ pub fn handle(
     channels: &BTreeSet<i64>,
     log: &RunLog,
 ) -> Result<(), String> {
-    if let Some(message) = update.get("message").filter(|v| !v.is_null()) {
+    handle_with_log_chat(tg, owner, update, allowed, channels, None, log)
+}
+
+fn handle_with_log_chat(
+    tg: &Telegram,
+    owner: i64,
+    update: &Value,
+    allowed: &BTreeSet<i64>,
+    channels: &BTreeSet<i64>,
+    log_chat: Option<i64>,
+    log: &RunLog,
+) -> Result<(), String> {
+    if let Some(message) = ["message", "edited_message"]
+        .into_iter()
+        .find_map(|key| update.get(key).filter(|v| !v.is_null()))
+    {
         let chat = message["chat"]["id"]
             .as_i64()
             .ok_or("message has no chat ID")?;
+        if message["is_automatic_forward"] == true
+            && message["sender_chat"]["type"] == "channel"
+            && log_chat.is_some_and(|id| message["sender_chat"]["id"].as_i64() == Some(id))
+        {
+            return Ok(());
+        }
         let private = message["chat"]["type"] == "private";
         if !message["from"]["id"]
             .as_i64()
-            .is_some_and(|id| allowed.contains(&id))
+            .is_some_and(|id| id > 0 && allowed.contains(&id))
         {
             if private {
-                let _ = call(tg, "sendMessage", &json!({"chat_id":chat,"text":DENIED}), 5);
+                let _ = call(tg, "sendMessage", &json!({"chat_id":chat,"text":DENIED}), 1);
             }
             return Ok(());
         }
         let text = message["text"].as_str().unwrap_or("");
-        if ["/start", "/help", "/menu"]
-            .iter()
-            .any(|p| text.starts_with(p))
-        {
+        if menu_command(text) {
             return call(
                 tg,
                 "sendMessage",
@@ -226,23 +279,17 @@ pub fn handle(
     } else if let Some(post) = update.get("channel_post").filter(|v| !v.is_null()) {
         if !post["chat"]["id"]
             .as_i64()
-            .is_some_and(|id| channels.contains(&id))
+            .is_some_and(|id| log_chat != Some(id) && channels.contains(&id))
         {
             return Ok(());
         }
         let ids = bot_payloads::extract(post);
         if !ids.is_empty() {
-            reply(
-                tg,
-                owner,
-                &ids,
-                None,
-                Some(format!(
-                    "From channel <b>{}</b>:",
-                    bot_payloads::escape(post["chat"]["title"].as_str().unwrap_or(""))
-                )),
-                log,
-            )?;
+            let header = format!(
+                "From channel <b>{}</b>:",
+                bot_payloads::escape(post["chat"]["title"].as_str().unwrap_or(""))
+            );
+            reply(tg, owner, &ids, None, Some(header), log)?;
         }
     }
     Ok(())
@@ -262,7 +309,14 @@ fn allowlist(raw: &str, channels: bool, log: &RunLog) -> BTreeSet<i64> {
             let value = valid
                 .then(|| crate::config_integer::decimal(part))
                 .flatten()
-                .and_then(|value| value.parse().ok());
+                .and_then(|value| value.parse::<i64>().ok())
+                .and_then(|id| {
+                    if channels {
+                        normalize_chat(id)
+                    } else {
+                        (id > 0).then_some(id)
+                    }
+                });
             if value.is_none() {
                 log.event(
                     "WARNING",
@@ -325,6 +379,12 @@ pub fn run(config: &Config, args: &[String], log: &RunLog) -> Result<u8, String>
     }
     let allowed = allowed_users(config, log)?;
     let channels = allowlist(config.value("BOT_ALLOWED_CHANNEL_IDS"), true, log);
+    let log_chat = config
+        .value("LOG_CHAT_ID")
+        .trim()
+        .parse::<i64>()
+        .ok()
+        .and_then(normalize_chat);
     let base = if std::env::var("NUMERA_EMOJI_MAPPER_NO_DOTENV").as_deref() == Ok("1") {
         std::env::var("NUMERA_TEST_API_BASE").unwrap_or_else(|_| "https://api.telegram.org".into())
     } else {
@@ -369,7 +429,9 @@ pub fn run(config: &Config, args: &[String], log: &RunLog) -> Result<u8, String>
             .as_array()
             .ok_or("getUpdates did not return an update list")?
         {
-            if let Err(error) = handle(&tg, owner, update, &allowed, &channels, log) {
+            if let Err(error) =
+                handle_with_log_chat(&tg, owner, update, &allowed, &channels, log_chat, log)
+            {
                 log.event(
                     "ERROR",
                     "bot",

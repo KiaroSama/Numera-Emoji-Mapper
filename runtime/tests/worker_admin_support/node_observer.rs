@@ -50,15 +50,12 @@ fn main() {
         use std::os::windows::io::AsHandle;
         std::fs::File::from(std::io::stdin().as_handle().try_clone_to_owned().unwrap())
     };
-    let regular = input.metadata().unwrap().is_file();
+    let regular = input.metadata().is_ok_and(|metadata| metadata.is_file());
     #[cfg(unix)]
-    let unlinked = {
-        use std::os::unix::fs::MetadataExt;
-        input.metadata().unwrap().nlink() == 0
+    {
+        use std::os::unix::fs::FileTypeExt;
+        assert!(input.metadata().unwrap().file_type().is_fifo());
     }
-    .to_string();
-    #[cfg(windows)]
-    let unlinked = "null".to_owned();
     let seekable = input.stream_position().is_ok();
     let mut bytes = vec![];
     input.read_to_end(&mut bytes).unwrap();
@@ -66,14 +63,13 @@ fn main() {
     checksum.write(&bytes);
     let fingerprint = checksum.finish();
     let record = format!(
-        "{{\"key\":{},\"argv\":[{}],\"bytes\":{},\"checksum\":\"{:016x}\",\"regular\":{},\"seekable\":{},\"unlinked\":{},\"pid\":{}}}\n",
+        "{{\"key\":{},\"argv\":[{}],\"bytes\":{},\"checksum\":\"{:016x}\",\"regular\":{},\"seekable\":{},\"pid\":{}}}\n",
         quoted(key),
         args.iter().map(|a| quoted(a)).collect::<Vec<_>>().join(","),
         bytes.len(),
         fingerprint,
         regular,
         seekable,
-        unlinked,
         std::process::id()
     );
     OpenOptions::new()

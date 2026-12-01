@@ -123,7 +123,7 @@ async fn observe(
     let deadline = Instant::now() + Duration::from_secs(4);
     while std::fs::read(directory.join("ready")).ok().as_deref() != Some(b"ready") {
         if Instant::now() >= deadline {
-            return Err("quiet owner fixture readiness exceeded4s".into());
+            return Err("quiet owner fixture readiness exceeded 4s".into());
         }
         if owner.try_reap()?.is_some() {
             return Err("quiet owner fixture exited before readiness".into());
@@ -134,7 +134,7 @@ async fn observe(
     let mut stable = Instant::now();
     loop {
         if Instant::now() >= deadline {
-            return Err("quiet owner fixture did not establish stable accounting within4s".into());
+            return Err("quiet owner fixture did not establish stable accounting within 4s".into());
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
         let next = owner.tree.sample()?;

@@ -75,7 +75,7 @@ impl Stage {
             let path = incoming.join(format!(
                 "{}-{}-{id}",
                 std::process::id(),
-                chrono::Utc::now().timestamp_micros()
+                jiff::Timestamp::now().as_microsecond()
             ));
             match std::fs::create_dir(&path) {
                 Ok(()) => break path,

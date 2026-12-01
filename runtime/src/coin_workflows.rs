@@ -436,16 +436,14 @@ pub fn run(config: &Config, command: &str, args: &[String], log: &RunLog) -> Res
     let mut i = 0;
     if command == "coin-rebuild-loop" {
         while i < args.len() {
-            if !["--coin-dir", "--emoji-dir", "--token-env"].contains(&args[i].as_str()) {
-                return Err(format!("unknown coin-rebuild-loop argument: {}", args[i]));
+            let raw = args[i].as_str();
+            let (option, inline) = crate::cli_args::split_flag(raw);
+            if !["--coin-dir", "--emoji-dir", "--token-env"].contains(&option) {
+                return Err(format!("unknown coin-rebuild-loop argument: {raw}"));
             }
-            let option = &args[i];
-            i += 1;
-            let value = args
-                .get(i)
-                .ok_or_else(|| format!("{option} requires a value"))?;
+            let value = crate::cli_args::take_value(args, &mut i, inline, option)?;
             if option == "--coin-dir" {
-                coin = config.path(value)
+                coin = config.path(&value)
             }
             i += 1;
         }

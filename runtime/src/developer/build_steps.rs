@@ -14,9 +14,9 @@ pub struct Tools {
     pub driver: PathBuf,
 }
 impl Tools {
-    pub(super) fn discover() -> Result<Self, String> {
+    pub(super) fn discover(channel: &str) -> Result<Self, String> {
         let required = |name| {
-            crate::codec_process::executable(name).map_err(|_| format!("Rust 1.100.1 and Cargo must already be installed ({name} unavailable); no toolchain was installed"))
+            crate::codec_process::executable(name).map_err(|_| format!("Rust {channel} and Cargo must already be installed ({name} unavailable); no toolchain was installed"))
         };
         Ok(Self {
             cargo: required("cargo")?,
@@ -60,36 +60,47 @@ pub fn plan_report(
     match command {
         Command::Check(options) | Command::Test(options) => {
             if matches!(command, Command::Check(_)) {
-                if options.format {
-                    steps.push(step(
-                        "Rust formatting",
-                        &tools.cargo,
-                        &[
-                            "fmt",
-                            "--manifest-path",
-                            "runtime/Cargo.toml",
-                            "--",
-                            "--check",
-                        ],
-                        options.timeout,
-                    ));
-                }
-                if options.lint {
-                    steps.push(step(
-                        "Clippy",
-                        &tools.cargo,
-                        &[
-                            "clippy",
-                            "--manifest-path",
-                            "runtime/Cargo.toml",
-                            "--locked",
-                            "--all-targets",
-                            "--",
-                            "-D",
-                            "warnings",
-                        ],
-                        options.timeout,
-                    ));
+                for (manifest, format_label, lint_label) in [
+                    ("runtime/Cargo.toml", "Rust formatting", "Rust Clippy"),
+                    (
+                        "tools/ci/Cargo.toml",
+                        "Security tooling formatting",
+                        "Security tooling Clippy",
+                    ),
+                    (
+                        "tools/test-inventory/Cargo.toml",
+                        "Test inventory formatting",
+                        "Test inventory Clippy",
+                    ),
+                ] {
+                    if !root.join(manifest).is_file() && manifest != "runtime/Cargo.toml" {
+                        continue;
+                    }
+                    if options.format {
+                        steps.push(step(
+                            format_label,
+                            &tools.cargo,
+                            &["fmt", "--manifest-path", manifest, "--", "--check"],
+                            options.timeout,
+                        ));
+                    }
+                    if options.lint {
+                        steps.push(step(
+                            lint_label,
+                            &tools.cargo,
+                            &[
+                                "clippy",
+                                "--manifest-path",
+                                manifest,
+                                "--locked",
+                                "--all-targets",
+                                "--",
+                                "-D",
+                                "warnings",
+                            ],
+                            options.timeout,
+                        ));
+                    }
                 }
             }
             steps.push(step(
@@ -116,6 +127,8 @@ pub fn plan_report(
                     "--manifest-path",
                     "runtime/Cargo.toml",
                     "--locked",
+                    "--release",
+                    "--no-fail-fast",
                 ],
                 options.timeout,
             );
@@ -125,6 +138,51 @@ pub fn plan_report(
             tests.argv.extend(["--".into(), "--test-threads=1".into()]);
             steps.push(tests);
             if matches!(command, Command::Check(_)) {
+                for (manifest, label) in [
+                    ("tools/ci/Cargo.toml", "Guarded security tooling tests"),
+                    (
+                        "tools/test-inventory/Cargo.toml",
+                        "Guarded test inventory tests",
+                    ),
+                ] {
+                    if root.join(manifest).is_file() {
+                        steps.push(step(
+                            label,
+                            &tools.cargo,
+                            &[
+                                "test",
+                                "--config",
+                                "tests/runtime-tests.toml",
+                                "--manifest-path",
+                                manifest,
+                                "--locked",
+                            ],
+                            options.timeout,
+                        ));
+                    }
+                }
+                let inventory = "tools/test-inventory/Cargo.toml";
+                if root.join(inventory).is_file() {
+                    for (mode, label) in [
+                        ("rust", "Rust test inventory"),
+                        ("language", "Language policy"),
+                    ] {
+                        steps.push(step(
+                            label,
+                            &tools.cargo,
+                            &[
+                                "run",
+                                "--manifest-path",
+                                inventory,
+                                "--locked",
+                                "--",
+                                "--mode",
+                                mode,
+                            ],
+                            options.timeout,
+                        ));
+                    }
+                }
                 for (label, prerequisite) in [
                     (
                         "Worker type check",
@@ -134,7 +192,15 @@ pub fn plan_report(
                         "Browser script type check",
                         "worker/node_modules/typescript/package.json",
                     ),
+                    (
+                        "Gallery script type check",
+                        "worker/node_modules/typescript/package.json",
+                    ),
                     ("Worker tests", "worker/node_modules/vitest/package.json"),
+                    (
+                        "Worker runtime smoke tests",
+                        "worker/node_modules/wrangler/package.json",
+                    ),
                     (
                         "Browser tests",
                         "assets/node_modules/@playwright/test/package.json",
@@ -156,10 +222,14 @@ pub fn plan_report(
                     let Some(npm) = &tools.npm else {
                         continue;
                     };
-                    let config = root.join("assets/jsconfig.json");
+                    let config = root.join(if label == "Gallery script type check" {
+                        "assets/jsconfig.gallery.json"
+                    } else {
+                        "assets/jsconfig.json"
+                    });
                     let argv: &[&str] = match label {
                         "Worker type check" => &["--prefix", "worker", "run", "typecheck"],
-                        "Browser script type check" => &[
+                        "Browser script type check" | "Gallery script type check" => &[
                             "--prefix",
                             "worker",
                             "exec",
@@ -172,9 +242,26 @@ pub fn plan_report(
                             "--noEmit",
                         ],
                         "Worker tests" => &["--prefix", "worker", "test"],
+                        "Worker runtime smoke tests" => {
+                            &["run", "test:workerd", "--prefix", "worker"]
+                        }
                         _ => &["--prefix", "assets", "test"],
                     };
                     steps.push(npm.step(label, argv, options.timeout));
+                }
+                let node = match &tools.npm {
+                    Some(NpmCommand::Node { executable, .. }) => Some(executable.clone()),
+                    _ => crate::codec_process::executable("node").ok(),
+                };
+                let launcher = "assets/tests/launcher-process.js";
+                let label = "Launcher process contracts";
+                match (options.web, node, root.join(launcher).is_file()) {
+                    (true, Some(node), true) => {
+                        steps.push(step(label, &node, &["--test", launcher], options.timeout))
+                    }
+                    (false, _, _) => skipped.push((label, "--no-web")),
+                    (_, None, _) => skipped.push((label, "Node executable unavailable")),
+                    (_, _, false) => skipped.push((label, launcher)),
                 }
             }
         }
@@ -195,7 +282,7 @@ pub fn plan_report(
 
 pub fn worker_limit(cores: Option<usize>, original: &BTreeMap<String, String>) -> usize {
     let mut limit = cores.unwrap_or(2).saturating_sub(2).clamp(1, 4);
-    for key in ["HOOKMAKER_MAX_TEST_WORKERS", "CARGO_BUILD_JOBS"] {
+    for key in ["NUMERA_MAX_TEST_WORKERS", "CARGO_BUILD_JOBS"] {
         if let Some(value) = original
             .get(key)
             .and_then(|value| value.trim().parse::<usize>().ok())
@@ -222,8 +309,9 @@ pub(super) const PREREQUISITES: &[&str] = &[
     "LANG",
     "LC_ALL",
     "RUSTUP_HOME",
+    "CARGO_HOME",
     "CARGO_BUILD_JOBS",
-    "HOOKMAKER_MAX_TEST_WORKERS",
+    "NUMERA_MAX_TEST_WORKERS",
     "CARGO_PROFILE_DEV_DEBUG",
     "CARGO_PROFILE_TEST_DEBUG",
     "CARGO_PROFILE_RELEASE_DEBUG",
@@ -246,6 +334,18 @@ pub(super) const PREREQUISITES: &[&str] = &[
     "NUMERA_EMOJI_MAPPER_BROWSER_CHANNEL",
     "PLAYWRIGHT_BROWSERS_PATH",
 ];
+pub(super) fn toolchain() -> Result<&'static str, String> {
+    include_str!("../../../rust-toolchain.toml")
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .find(|(key, _)| key.trim() == "channel")
+        .and_then(|(_, value)| value.trim().strip_prefix('"')?.strip_suffix('"'))
+        .filter(|channel| !channel.is_empty())
+        .ok_or_else(|| {
+            "Rust toolchain channel is missing or malformed in rust-toolchain.toml".into()
+        })
+}
+
 pub fn environment(
     root: &Path,
     original: &BTreeMap<String, String>,
@@ -261,7 +361,6 @@ pub fn environment(
         .collect();
     let mut environment = tooling_environment::environment(root, &selected, false)?;
     for (key, relative) in [
-        ("CARGO_HOME", ".cache/cargo"),
         ("CARGO_TARGET_DIR", "runtime/target"),
         ("npm_config_cache", ".cache/npm"),
     ] {
@@ -273,9 +372,23 @@ pub fn environment(
                 .into(),
         );
     }
+    let cargo_home = original
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case("CARGO_HOME"))
+        .map(|(_, value)| value.as_str())
+        .filter(|path| Path::new(path).is_absolute() && std::fs::read_dir(path).is_ok());
+    let cargo_home = match cargo_home {
+        Some(path) => path.to_owned(),
+        None => tooling_environment::confined_directory(root, ".cache/cargo", true)?
+            .to_str()
+            .ok_or("developer cache path must be UTF-8")?
+            .to_owned(),
+    };
+    environment.retain(|key, _| !key.eq_ignore_ascii_case("CARGO_HOME"));
+    environment.insert("CARGO_HOME".into(), cargo_home);
     for (key, value) in [
         ("RUSTUP_AUTO_INSTALL", "0"),
-        ("RUSTUP_TOOLCHAIN", "1.100.1"),
+        ("RUSTUP_TOOLCHAIN", toolchain()?),
         ("NUMERA_EMOJI_MAPPER_NO_DOTENV", "1"),
         ("TELEGRAM_API_BASE", "http://127.0.0.1:9"),
         ("BRAND_LOGO_BOTS", ""),
@@ -365,7 +478,7 @@ mod windows_tests {
                 .is_file(),
             "the real Windows Node installation must supply the npm CLI"
         );
-        let tools = Tools::discover().unwrap();
+        let tools = Tools::discover(toolchain().unwrap()).unwrap();
         assert!(
             tools.npm.is_some(),
             "installed Windows npm must not silently skip the browser and Worker checks"
@@ -377,6 +490,8 @@ mod windows_tests {
         for relative in [
             "worker/node_modules/typescript/package.json",
             "worker/node_modules/vitest/package.json",
+            "worker/node_modules/wrangler/package.json",
+            "assets/tests/launcher-process.js",
             "assets/node_modules/@playwright/test/package.json",
         ] {
             let path = root.path().join(relative);
@@ -398,8 +513,11 @@ mod windows_tests {
             [
                 "Worker type check",
                 "Browser script type check",
+                "Gallery script type check",
                 "Worker tests",
+                "Worker runtime smoke tests",
                 "Browser tests",
+                "Launcher process contracts",
             ]
         );
     }

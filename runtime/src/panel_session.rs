@@ -39,18 +39,10 @@ pub async fn detect_bot(token: &str, base: &str) -> Option<String> {
         return None;
     }
     let hermetic = std::env::var("NUMERA_EMOJI_MAPPER_NO_DOTENV").as_deref() == Ok("1");
-    if hermetic && !["127.0.0.1", "::1", "[::1]"].contains(&url.host_str().unwrap_or("")) {
+    if hermetic && !crate::http_policy::is_numeric_loopback_url(&url) {
         return None;
     }
-    let mut client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(15))
-        .redirect(reqwest::redirect::Policy::none())
-        .retry(reqwest::retry::never());
-    if hermetic {
-        client = client.no_proxy();
-    }
-    let mut response = client
-        .build()
+    let mut response = crate::http_policy::async_client(Duration::from_secs(15), hermetic)
         .ok()?
         .post(format!("{}/bot{token}/getMe", base.trim_end_matches('/')))
         .send()
@@ -158,13 +150,7 @@ pub async fn port_holder(root: &Path, port: u16) -> Result<Option<String>, Strin
 }
 
 pub fn probe(port: u16) -> Option<Value> {
-    let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(1))
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .retry(reqwest::retry::never())
-        .build()
-        .ok()?;
+    let client = crate::http_policy::blocking_client(Duration::from_secs(1), None, true).ok()?;
     let get = |path: &str| -> Option<(u16, Vec<u8>)> {
         use std::io::Read;
         let response = client

@@ -7,8 +7,46 @@ mod tests;
 pub use scanner::{git_proxy, reviewed_merge_origin, scan};
 
 pub const VERSION: &str = "8.30.1";
-pub const ARCHIVE_SHA256: &str = "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb";
-const DOWNLOAD_URL: &str = "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz";
+const RELEASE_DOWNLOADS: &str = "https://github.com/gitleaks/gitleaks/releases/download";
+
+#[derive(Clone, Copy)]
+struct Archive {
+    suffix: &'static str,
+    sha256: &'static str,
+    binary: &'static str,
+}
+
+fn archive_for(os: &str, arch: &str) -> Option<Archive> {
+    let (suffix, sha256, binary) = match (os, arch) {
+        ("linux", "x86_64") => (
+            "linux_x64.tar.gz",
+            "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+            "gitleaks",
+        ),
+        ("linux", "aarch64") => (
+            "linux_arm64.tar.gz",
+            "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080",
+            "gitleaks",
+        ),
+        ("windows", "x86_64") => (
+            "windows_x64.zip",
+            "d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e",
+            "gitleaks.exe",
+        ),
+        ("windows", "aarch64") => (
+            "windows_arm64.zip",
+            "b95f5e4f5c425cedca7ee203d9afd29597e692c4924a12ed42f970537c72cc0f",
+            "gitleaks.exe",
+        ),
+        _ => return None,
+    };
+    Some(Archive {
+        suffix,
+        sha256,
+        binary,
+    })
+}
+
 const CAPTURE_LIMIT: u64 = 8 * 1024 * 1024;
 const ARCHIVE_LIMIT: u64 = 64 * 1024 * 1024;
 const REPORT_LIMIT: u64 = 32 * 1024 * 1024;

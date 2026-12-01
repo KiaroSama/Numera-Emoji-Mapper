@@ -235,9 +235,7 @@ fn run_with(
     )?);
     let coin_map = json!(coin_map);
     let history = json!(history);
-    let captured = chrono::Utc::now()
-        .format("%Y-%m-%d %H:%M:%S UTC")
-        .to_string();
+    let captured = crate::logging::utc();
     let documents = fetched
         .into_iter()
         .map(|(family, set, pack)| {

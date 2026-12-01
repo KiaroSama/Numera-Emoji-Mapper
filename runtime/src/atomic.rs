@@ -69,6 +69,22 @@ pub fn write_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
 pub(crate) fn write_bytes_with(
     path: &Path,
     bytes: &[u8],
+    sync: impl FnMut(&File) -> io::Result<()>,
+    replace: impl FnMut(&Path, &Path) -> io::Result<()>,
+) -> io::Result<()> {
+    write_bytes_with_mode(path, bytes, false, sync, replace)
+}
+
+pub fn write_private_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_bytes_with_mode(path, bytes, true, File::sync_all, |source, destination| {
+        std::fs::rename(source, destination)
+    })
+}
+
+fn write_bytes_with_mode(
+    path: &Path,
+    bytes: &[u8],
+    private: bool,
     mut sync: impl FnMut(&File) -> io::Result<()>,
     mut replace: impl FnMut(&Path, &Path) -> io::Result<()>,
 ) -> io::Result<()> {
@@ -97,13 +113,20 @@ pub(crate) fn write_bytes_with(
         }
     };
     let result = (|| {
+        #[cfg(unix)]
+        if private {
+            use std::os::unix::fs::PermissionsExt;
+            file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        }
         file.write_all(bytes)?;
         file.flush()?;
         sync(&file)?;
-        match std::fs::metadata(path) {
-            Ok(old) => file.set_permissions(old.permissions())?,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e),
+        if !private || !cfg!(unix) {
+            match std::fs::metadata(path) {
+                Ok(old) => file.set_permissions(old.permissions())?,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
         }
         drop(file);
         let deadline = Instant::now() + Duration::from_secs(1);

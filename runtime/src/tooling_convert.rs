@@ -33,7 +33,7 @@ pub fn marker_state(path: &Path) -> Result<Option<Marker>, String> {
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
     if bytes.len() > 65536 {
-        return Err("Converter progress marker exceeds64KiB".into());
+        return Err("Converter progress marker exceeds 64 KiB".into());
     }
     Ok(Some(Marker {
         modified: metadata.modified().map_err(|e| e.to_string())?,

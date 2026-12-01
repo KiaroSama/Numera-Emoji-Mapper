@@ -5,6 +5,48 @@ mod baseline_tooling;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+fn dotenv_separator(ch: char) -> bool {
+    matches!(
+        ch,
+        '\n' | '\r'
+            | '\u{b}'
+            | '\u{c}'
+            | '\u{1c}'
+            | '\u{1d}'
+            | '\u{1e}'
+            | '\u{85}'
+            | '\u{2028}'
+            | '\u{2029}'
+    )
+}
+
+pub(crate) fn dotenv_records(text: &str) -> impl Iterator<Item = (&str, &str)> {
+    text.split_inclusive(dotenv_separator).map(|record| {
+        let line = record.trim_end_matches(dotenv_separator);
+        (line, &record[line.len()..])
+    })
+}
+
+pub(crate) fn parse_dotenv_line(line: &str) -> Option<(&str, &str)> {
+    let line = line.trim_matches(crate::emoji_ids::whitespace);
+    if line.starts_with('#') {
+        return None;
+    }
+    let (key, value) = line.split_once('=')?;
+    Some((
+        key.trim_matches(crate::emoji_ids::whitespace),
+        value
+            .trim_matches(crate::emoji_ids::whitespace)
+            .trim_matches('"')
+            .trim_matches('\''),
+    ))
+}
+
+pub(crate) fn parse_dotenv_lines(text: &str) -> impl Iterator<Item = (&str, &str)> {
+    dotenv_records(text.strip_prefix('\u{feff}').unwrap_or(text))
+        .filter_map(|(line, _)| parse_dotenv_line(line))
+}
+
 pub struct Config {
     pub root: PathBuf,
     values: BTreeMap<String, String>,
@@ -26,23 +68,8 @@ impl Config {
             let path = root.join(".env");
             match std::fs::read_to_string(path) {
                 Ok(text) => {
-                    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-                    for line in crate::emoji_ids::lines(text) {
-                        let line = line.trim_matches(crate::emoji_ids::whitespace);
-                        if line.is_empty() || line.starts_with('#') {
-                            continue;
-                        }
-                        if let Some((key, value)) = line.split_once('=') {
-                            values
-                                .entry(key.trim_matches(crate::emoji_ids::whitespace).into())
-                                .or_insert_with(|| {
-                                    value
-                                        .trim_matches(crate::emoji_ids::whitespace)
-                                        .trim_matches('"')
-                                        .trim_matches('\'')
-                                        .into()
-                                });
-                        }
+                    for (key, value) in parse_dotenv_lines(&text) {
+                        values.entry(key.into()).or_insert_with(|| value.into());
                     }
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}

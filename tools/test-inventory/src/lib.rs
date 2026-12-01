@@ -486,3 +486,10 @@ mod lib_tests;
 #[cfg(test)]
 #[path = "../../../runtime/tests/support/test_admission.rs"]
 mod test_admission;
+
+#[cfg(test)]
+fn test_tmp_root() -> std::path::PathBuf {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../logs/tmp");
+    std::fs::create_dir_all(&path).expect("create the project test scratch directory");
+    path
+}

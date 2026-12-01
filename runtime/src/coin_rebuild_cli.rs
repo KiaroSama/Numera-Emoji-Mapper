@@ -22,24 +22,22 @@ fn run_with_telegram_factory(
     let mut help = false;
     let mut index = 0;
     while index < args.len() {
-        match args[index].as_str() {
-            "--help" | "-h" => help = true,
+        let raw = args[index].as_str();
+        let (option, inline) = crate::cli_args::split_flag(raw);
+        match option {
+            "--help" | "-h" if inline.is_none() => help = true,
             "--coin-dir" | "--emoji-dir" | "--token-env" => {
-                let option = &args[index];
-                index += 1;
-                let value = args
-                    .get(index)
-                    .ok_or_else(|| format!("{option} requires a value"))?;
-                match option.as_str() {
-                    "--coin-dir" => directory = config.path(value),
-                    "--emoji-dir" => images = Some(config.path(value)),
-                    _ => token_key.clone_from(value),
+                let value = crate::cli_args::take_value(args, &mut index, inline, option)?;
+                match option {
+                    "--coin-dir" => directory = config.path(&value),
+                    "--emoji-dir" => images = Some(config.path(&value)),
+                    _ => token_key = value,
                 }
             }
             value if ["all", "build", "map", "links"].contains(&value) && command.is_none() => {
                 command = Some(value)
             }
-            value => return Err(format!("unknown coin-rebuild argument: {value}")),
+            _ => return Err(format!("unknown coin-rebuild argument: {raw}")),
         }
         index += 1;
     }

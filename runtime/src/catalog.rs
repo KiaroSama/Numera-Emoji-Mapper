@@ -110,15 +110,34 @@ impl Catalog {
                 .collect::<rusqlite::Result<Vec<_>>>()
                 .map_err(|e| e.to_string())?
         };
-        if !columns.iter().any(|c| c == "included") {
-            sql(this.db.execute(
-                "ALTER TABLE items ADD COLUMN included INTEGER NOT NULL DEFAULT 1",
+        let included = columns.iter().any(|c| c == "included");
+        let position = columns.iter().any(|c| c == "position");
+        let backfill = !position
+            || sql(this.db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM items WHERE position IS NULL)",
                 [],
+                |row| row.get::<_, bool>(0),
             ))?;
+        if !included || backfill {
+            let tx = sql(this.db.transaction())?;
+            if !included {
+                sql(tx.execute(
+                    "ALTER TABLE items ADD COLUMN included INTEGER NOT NULL DEFAULT 1",
+                    [],
+                ))?;
+            }
+            if !position {
+                sql(tx.execute("ALTER TABLE items ADD COLUMN position INTEGER", []))?;
+            }
+            if backfill {
+                sql(tx.execute("UPDATE items SET position=rowid WHERE position IS NULL", []))?;
+            }
+            sql(tx.commit())?;
         }
-        if !columns.iter().any(|c| c == "position") {
-            sql(this.db.execute_batch("ALTER TABLE items ADD COLUMN position INTEGER; UPDATE items SET position=rowid WHERE position IS NULL;"))?;
-        }
+        // The legacy signature hashes table declarations and rows, not indexes.
+        sql(this.db.execute_batch("CREATE INDEX IF NOT EXISTS idx_items_position ON items(position,content_key);
+            CREATE INDEX IF NOT EXISTS idx_items_included_position ON items(included,position,content_key);
+            CREATE INDEX IF NOT EXISTS idx_pub_set_name ON publications(set_name);"))?;
         sql(this.db.execute(
             "INSERT OR IGNORE INTO meta(key,value) VALUES('schema_version','1')",
             [],
@@ -176,7 +195,7 @@ impl Catalog {
         .transpose()
     }
     pub fn all(&self, fmt: Option<&str>) -> Result<Vec<Value>> {
-        let mut stmt = sql(self.db.prepare(
+        let mut stmt = sql(self.db.prepare_cached(
             "SELECT * FROM items WHERE (? IS NULL OR format=?) ORDER BY position,content_key",
         ))?;
         sql(stmt.query_map(params![fmt, fmt], item))?
@@ -185,7 +204,7 @@ impl Catalog {
     }
     /// Usable publication identities recorded for one exact Telegram set.
     pub(crate) fn publication_ids(&self, set_name: &str) -> Result<BTreeMap<String, String>> {
-        let mut statement = sql(self.db.prepare(
+        let mut statement = sql(self.db.prepare_cached(
             "SELECT content_key,custom_emoji_id FROM publications WHERE set_name=? AND custom_emoji_id IS NOT NULL AND custom_emoji_id<>''",
         ))?;
         let rows = sql(statement.query_map([set_name], |row| {
@@ -231,11 +250,12 @@ impl Catalog {
         let tx = sql(self.db.transaction())?;
         sql(tx.execute("UPDATE items SET position=position+?", [keys.len() as i64]))?;
         let mut n = 0;
-        for (i, k) in keys.iter().enumerate() {
-            n += sql(tx.execute(
-                "UPDATE items SET position=? WHERE content_key=?",
-                params![i as i64, k],
-            ))?;
+        {
+            let mut update =
+                sql(tx.prepare_cached("UPDATE items SET position=? WHERE content_key=?"))?;
+            for (i, k) in keys.iter().enumerate() {
+                n += sql(update.execute(params![i as i64, k]))?;
+            }
         }
         sql(tx.commit())?;
         Ok(n)
@@ -243,8 +263,12 @@ impl Catalog {
     pub fn inclusion(&mut self, keys: &[String]) -> Result<Value> {
         let tx = sql(self.db.transaction())?;
         sql(tx.execute("UPDATE items SET included=1", []))?;
-        for key in keys {
-            sql(tx.execute("UPDATE items SET included=0 WHERE content_key=?", [key]))?;
+        {
+            let mut exclude =
+                sql(tx.prepare_cached("UPDATE items SET included=0 WHERE content_key=?"))?;
+            for key in keys {
+                sql(exclude.execute([key]))?;
+            }
         }
         let inc: i64 = sql(
             tx.query_row("SELECT COUNT(*) FROM items WHERE included=1", [], |r| {
@@ -277,7 +301,7 @@ impl Catalog {
         Ok(())
     }
     pub fn pending(&self, fmt: Option<&str>, base: Option<&str>) -> Result<Vec<Value>> {
-        let mut stmt=sql(self.db.prepare("SELECT * FROM items WHERE included=1 AND (? IS NULL OR format=?) AND
+        let mut stmt=sql(self.db.prepare_cached("SELECT * FROM items WHERE included=1 AND (? IS NULL OR format=?) AND
             ((? IS NULL AND uploaded=0) OR (? IS NOT NULL AND content_key NOT IN(SELECT content_key FROM publications WHERE base=?))) ORDER BY position,content_key"))?;
         sql(stmt.query_map(params![fmt, fmt, base, base, base], item))?
             .map(|r| sql(r).and_then(|v| self.resolve_item(v)))
@@ -323,7 +347,7 @@ impl Catalog {
         Ok(())
     }
     pub fn stats(&self) -> Result<Value> {
-        let mut stmt = sql(self.db.prepare("SELECT format,COUNT(*),SUM(uploaded),SUM(CASE WHEN included=0 THEN 1 ELSE 0 END),SUM(CASE WHEN uploaded=0 AND included=1 THEN 1 ELSE 0 END) FROM items GROUP BY format"))?;
+        let mut stmt = sql(self.db.prepare_cached("SELECT format,COUNT(*),SUM(uploaded),SUM(CASE WHEN included=0 THEN 1 ELSE 0 END),SUM(CASE WHEN uploaded=0 AND included=1 THEN 1 ELSE 0 END) FROM items GROUP BY format"))?;
         let rows = sql(stmt.query_map([], |r| Ok((r.get::<_,String>(0)?,json!({"total":r.get::<_,i64>(1)?,"uploaded":r.get::<_,i64>(2)?,"excluded":r.get::<_,i64>(3)?,"pending":r.get::<_,i64>(4)?})))))?;
         let mut out = serde_json::Map::new();
         for row in rows {
@@ -437,14 +461,14 @@ impl Catalog {
                 } else {
                     "SELECT DISTINCT content_key FROM publications ORDER BY content_key"
                 };
-                let mut stmt = sql(self.db.prepare(query))?;
+                let mut stmt = sql(self.db.prepare_cached(query))?;
                 let rows = sql(stmt.query_map([], |r| r.get::<_, String>(0)))?
                     .collect::<rusqlite::Result<Vec<_>>>()
                     .map_err(|e| e.to_string())?;
                 Ok(json!(rows))
             }
             "published_sets" => {
-                let mut stmt = sql(self.db.prepare(
+                let mut stmt = sql(self.db.prepare_cached(
                     "SELECT content_key,set_name FROM publications WHERE set_name IS NOT NULL",
                 ))?;
                 let mut out = serde_json::Map::new();
@@ -465,6 +489,24 @@ impl Catalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_repairs_unfinished_position_backfill_without_reordering_known_rows() {
+        let project = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let parent =
+            crate::tooling_environment::confined_directory(project, "logs/tmp", true).unwrap();
+        let scratch = tempfile::Builder::new()
+            .prefix("catalog-backfill-")
+            .tempdir_in(parent)
+            .unwrap();
+        let path = scratch.path().join("catalog.db");
+        let catalog = Catalog::open(&path, "fixture UTC", project).unwrap();
+        catalog.db.execute_batch("INSERT INTO items(content_key,format,file_path,created_utc,position) VALUES ('missing','static','one.png','fixture',NULL),('known','static','two.png','fixture',99)").unwrap();
+        drop(catalog);
+        let catalog = Catalog::open(&path, "fixture UTC", project).unwrap();
+        let positions = catalog.db.query_row("SELECT (SELECT position FROM items WHERE content_key='missing'),(SELECT position FROM items WHERE content_key='known')", [], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))).unwrap();
+        assert_eq!(positions, (1, 99));
+    }
 
     #[test]
     fn original_wal_normal_and_empty_order_preserve_exact_connection_change_count() {

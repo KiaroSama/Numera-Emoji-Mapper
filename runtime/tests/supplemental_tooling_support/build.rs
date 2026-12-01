@@ -60,7 +60,7 @@ fn build_worker_ceiling_preserves_source_positive_overrides() {
     ] {
         let mut environment = BTreeMap::new();
         if let Some(value) = hook {
-            environment.insert("HOOKMAKER_MAX_TEST_WORKERS".into(), value.into());
+            environment.insert("NUMERA_MAX_TEST_WORKERS".into(), value.into());
         }
         if let Some(value) = cargo {
             environment.insert("CARGO_BUILD_JOBS".into(), value.into());

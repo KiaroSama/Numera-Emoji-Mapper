@@ -356,14 +356,21 @@ fn verify_loopback() -> Result<(), String> {
             return Err("private interface is not an enabled loopback; no test started".into());
         }
         if !entry.ifa_addr.is_null() {
-            let family = unsafe { (*entry.ifa_addr).sa_family } as i32;
+            let family =
+                unsafe { std::ptr::addr_of!((*entry.ifa_addr).sa_family).read_unaligned() } as i32;
             match family {
                 libc::AF_INET => {
                     if ipv4 || entry.ifa_netmask.is_null() {
                         return Err("ambiguous private IPv4 loopback; no test started".into());
                     }
-                    let address = unsafe { &*entry.ifa_addr.cast::<libc::sockaddr_in>() };
-                    let mask = unsafe { &*entry.ifa_netmask.cast::<libc::sockaddr_in>() };
+                    let address =
+                        unsafe { entry.ifa_addr.cast::<libc::sockaddr_in>().read_unaligned() };
+                    let mask = unsafe {
+                        entry
+                            .ifa_netmask
+                            .cast::<libc::sockaddr_in>()
+                            .read_unaligned()
+                    };
                     if address.sin_addr.s_addr.to_ne_bytes() != [127, 0, 0, 1]
                         || mask.sin_addr.s_addr.to_ne_bytes() != [255, 0, 0, 0]
                     {
@@ -375,8 +382,14 @@ fn verify_loopback() -> Result<(), String> {
                     if ipv6 || entry.ifa_netmask.is_null() {
                         return Err("ambiguous private IPv6 loopback; no test started".into());
                     }
-                    let address = unsafe { &*entry.ifa_addr.cast::<libc::sockaddr_in6>() };
-                    let mask = unsafe { &*entry.ifa_netmask.cast::<libc::sockaddr_in6>() };
+                    let address =
+                        unsafe { entry.ifa_addr.cast::<libc::sockaddr_in6>().read_unaligned() };
+                    let mask = unsafe {
+                        entry
+                            .ifa_netmask
+                            .cast::<libc::sockaddr_in6>()
+                            .read_unaligned()
+                    };
                     if address.sin6_addr.s6_addr != std::net::Ipv6Addr::LOCALHOST.octets()
                         || mask.sin6_addr.s6_addr != [255; 16]
                     {

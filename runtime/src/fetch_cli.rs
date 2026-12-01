@@ -6,12 +6,6 @@ use crate::{
 use serde_json::json;
 use std::collections::BTreeMap;
 
-fn option(args: &[String], i: &mut usize) -> Result<String, String> {
-    *i += 1;
-    args.get(*i)
-        .cloned()
-        .ok_or("option requires a value".into())
-}
 fn pack_name(value: &str) -> String {
     let value = value.trim();
     for prefix in [
@@ -58,22 +52,25 @@ pub(crate) fn run_with_codec_factory<M: crate::media_adapter::MediaCodec>(
     );
     let mut i = 0;
     while i < args.len() {
-        match args[i].as_str() {
-            "--token-env" => token_env = option(args, &mut i)?,
-            "--data-dir" => data = option(args, &mut i)?,
+        let raw = args[i].as_str();
+        let (option, inline_value) = crate::cli_args::split_flag(raw);
+        let take = |i: &mut usize| crate::cli_args::take_value(args, i, inline_value, "option");
+        match option {
+            "--token-env" => token_env = take(&mut i)?,
+            "--data-dir" => data = take(&mut i)?,
             "--phash-threshold" => {
-                threshold = option(args, &mut i)?
+                threshold = take(&mut i)?
                     .parse()
                     .map_err(|_| "invalid phash threshold")?
             }
             "--limit" => {
-                limit = option(args, &mut i)?
+                limit = take(&mut i)?
                     .parse()
                     .map_err(|_| "--limit must be 0 or greater")?
             }
-            "--repaintable" => repaintable = option(args, &mut i)?,
+            "--repaintable" => repaintable = take(&mut i)?,
             value if !value.starts_with('-') => packs.push(value.to_owned()),
-            value => return Err(format!("unknown fetch-pack option: {value}")),
+            _ => return Err(format!("unknown fetch-pack option: {raw}")),
         }
         i += 1;
     }

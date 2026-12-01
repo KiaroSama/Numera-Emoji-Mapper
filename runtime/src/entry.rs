@@ -12,13 +12,39 @@ fn root() -> Result<PathBuf, String> {
 }
 fn command_secrets(config: &Config, args: &[String]) -> Vec<String> {
     let mut secrets = config.secret_values();
-    for option in args.windows(2).filter(|pair| pair[0] == "--token-env") {
-        let token = config.value(&option[1]);
+    let split = args
+        .windows(2)
+        .filter(|pair| pair[0] == "--token-env")
+        .map(|pair| pair[1].as_str());
+    let joined = args
+        .iter()
+        .filter_map(|arg| arg.strip_prefix("--token-env="));
+    for key in split.chain(joined) {
+        let token = config.value(key);
         if !token.is_empty() {
             secrets.push(token.into());
         }
     }
     secrets
+}
+
+#[cfg(test)]
+#[test]
+fn joined_token_option_registers_its_value_before_validation() {
+    let scratch = crate::baseline_catalog_support::Scratch::new();
+    let config = Config::load_with_environment(
+        scratch.0.clone(),
+        &std::collections::BTreeMap::from([
+            ("NUMERA_EMOJI_MAPPER_NO_DOTENV".into(), "1".into()),
+            ("OPERATOR_CREDENTIAL".into(), "fixture-value".into()),
+        ]),
+    )
+    .unwrap();
+    let secrets = command_secrets(&config, &["--token-env=OPERATOR_CREDENTIAL".into()]);
+    assert_eq!(
+        crate::logging::redact("fixture-value", &secrets),
+        "[REDACTED]"
+    );
 }
 
 #[cfg(test)]
@@ -160,7 +186,7 @@ fn panel_options(args: &[String]) -> Result<Value, String> {
                         .parse::<u16>()
                         .ok()
                         .filter(|n| *n > 0)
-                        .ok_or("--port must be1..65535")?
+                        .ok_or("--port must be 1..65535")?
                 )
             }
             "--preview-fps" => {
@@ -169,7 +195,7 @@ fn panel_options(args: &[String]) -> Result<Value, String> {
                         .parse::<u64>()
                         .ok()
                         .filter(|n| (1..=30).contains(n))
-                        .ok_or("--preview-fps must be1..30")?
+                        .ok_or("--preview-fps must be 1..30")?
                 )
             }
             "--with-pack" => out["packs"]
@@ -223,6 +249,15 @@ const COMMANDS: &[&str] = &[
 ];
 pub fn run() -> std::process::ExitCode {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
+    if args.first().is_some_and(|arg| arg == "verify-release") {
+        return match crate::package::verify::run(&args[1..]) {
+            Ok(()) => std::process::ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("ERROR: {}", crate::logging::redact(&error, &[]));
+                2.into()
+            }
+        };
+    }
     if args.first().is_some_and(|arg| arg == "audit-publication") {
         let code = crate::publication_audit::run(&args[1..], root);
         return code.into();
@@ -289,7 +324,7 @@ pub fn run() -> std::process::ExitCode {
     }
     if args.is_empty() || args == ["--help"] || args == ["-h"] {
         println!(
-            "Numera Emoji Mapper native backend\nUsage: numera-emoji COMMAND [OPTIONS]\nCommands: panel doctor menu check native-convert-owner package-native package-verify verify-binary verify-binary-version install-prebuilt audit-publication {}\nUse COMMAND --help for options (emoji-bot uses environment configuration).",
+            "Numera Emoji Mapper native backend\nUsage: numera-emoji COMMAND [OPTIONS]\nCommands: panel doctor menu check native-convert-owner package-native package-verify verify-binary verify-binary-version install-prebuilt verify-release audit-publication {}\nUse COMMAND --help for options (emoji-bot uses environment configuration).",
             COMMANDS.join(" ")
         );
         return std::process::ExitCode::SUCCESS;

@@ -122,17 +122,21 @@ pub fn run(config: &Config, pack: &str, destination: &Path) -> Result<u8, String
         &manifest_rows,
         &items,
     )?;
-    if destination.is_symlink()
-        || entries
-            .iter()
-            .any(|(p, _)| destination.canonicalize().ok() == p.canonicalize().ok())
-    {
-        return Err("ZIP output must not replace a source file or symlink".into());
-    }
     let parent = destination
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
+    crate::tooling_environment::reject_links(parent, "ZIP output parent must not traverse links")?;
+    let dest_canon = destination.canonicalize().ok();
+    if destination.is_symlink()
+        || dest_canon.is_some_and(|dest| {
+            entries
+                .iter()
+                .any(|(p, _)| p.canonicalize().is_ok_and(|source| source == dest))
+        })
+    {
+        return Err("ZIP output must not replace a source file or symlink".into());
+    }
     if !parent.is_dir() {
         return Err("ZIP output parent directory does not exist".into());
     }

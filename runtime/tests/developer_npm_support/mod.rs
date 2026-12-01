@@ -21,6 +21,8 @@ fn installed_web_dependencies(root: &Path) {
     for relative in [
         "worker/node_modules/typescript/package.json",
         "worker/node_modules/vitest/package.json",
+        "worker/node_modules/wrangler/package.json",
+        "assets/tests/launcher-process.js",
         "assets/node_modules/@playwright/test/package.json",
     ] {
         file(root, relative, b"{}");
@@ -70,13 +72,20 @@ fn standard_windows_npm_layout_admits_every_available_web_check() {
         [
             "Worker type check",
             "Browser script type check",
+            "Gallery script type check",
             "Worker tests",
+            "Worker runtime smoke tests",
             "Browser tests",
+            "Launcher process contracts",
         ]
     );
     for step in web {
         assert_eq!(step.argv[0], node.as_os_str());
-        assert_eq!(step.argv[1], cli.as_os_str());
+        if step.label == "Launcher process contracts" {
+            assert_eq!(step.argv[1], "--test");
+        } else {
+            assert_eq!(step.argv[1], cli.as_os_str());
+        }
     }
 }
 

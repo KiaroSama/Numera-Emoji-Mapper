@@ -160,13 +160,10 @@ fn run_with(
     );
     let mut i = 0;
     while i < args.len() {
-        let take = |i: &mut usize| -> Result<String, String> {
-            *i += 1;
-            args.get(*i)
-                .cloned()
-                .ok_or("option requires a value".into())
-        };
-        match args[i].as_str() {
+        let raw = args[i].as_str();
+        let (option, inline) = crate::cli_args::split_flag(raw);
+        let take = |i: &mut usize| crate::cli_args::take_value(args, i, inline, "option");
+        match option {
             "--base" => base = take(&mut i)?,
             "--data-dir" => data = take(&mut i)?,
             "--token-env" => token_key = take(&mut i)?,
@@ -179,8 +176,8 @@ fn run_with(
                         .ok_or("invalid --pack")?,
                 );
             }
-            "--apply" => apply = true,
-            value => return Err(format!("unknown sync-order option: {value}")),
+            "--apply" if inline.is_none() => apply = true,
+            _ => return Err(format!("unknown sync-order option: {raw}")),
         }
         i += 1;
     }

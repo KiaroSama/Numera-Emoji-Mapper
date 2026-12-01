@@ -1,6 +1,6 @@
 [package]
 name = "numera-emoji-runtime"
-version = "3.5.0"
+version = "3.6.0"
 edition = "2024"
 rust-version = "1.100.1"
 default-run = "numera-emoji"
@@ -33,12 +33,15 @@ rusqlite = { version = "=0.43.0", features = ["bundled", "backup"] }
 serde = { version = "=1.0.229", features = ["derive"] }
 csv = "=1.4.0"
 base64 = "=0.23.1"
+aws-lc-rs = "=1.19.0"
 zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 reqwest = { version = "=0.13.5", default-features = false, features = ["blocking", "form", "json", "multipart", "rustls"] }
 axum = "=0.8.9"
+# Keep the public Panel timestamp compatible with the preserved integration tests.
 chrono = { version = "=0.4.45", default-features = false, features = ["clock", "std"] }
 sha1 = "=0.11.0"
 sha2 = "=0.11.2"
+jiff = { version = "=1.0.3", default-features = false, features = ["std"] }
 percent-encoding = "=2.3.2"
 getrandom = "=0.4.3"
 tokio = { version = "=1.54.1", features = ["rt-multi-thread", "net", "signal", "time", "sync", "process"] }
@@ -51,9 +54,9 @@ ryu = "=1.0.23"
 
 [build-dependencies]
 cmake = "=0.1.58"
-find-msvc-tools = "=0.1.16"
 
 [target.'cfg(windows)'.build-dependencies]
+find-msvc-tools = "=0.1.16"
 winresource = "=0.1.34"
 
 [dev-dependencies]

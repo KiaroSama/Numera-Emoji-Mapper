@@ -39,12 +39,42 @@ pub fn write(data: &Path, cat: &mut Catalog, set: &Value, base: &str) -> Result<
         rows.push(json!({"n":i+1+logo,"name":label,"cid":cid}));
     }
     let format = set["fmt"].as_str().ok_or("invalid manifest format")?;
-    let body = format!(
+    let mut body = format!(
         "# {title}\n\nPack: https://t.me/addemoji/{name}  |  format: {format}  |  {} emoji\n\n{}\n",
         keys.len() + logo,
         pack_rows::markdown(&rows, &[("n", "#"), ("name", "Name"), ("cid", "Emoji ID")])
     );
+    let receipts = crate::reconcile::publish_receipts(data, name)?;
+    if !receipts.is_empty() {
+        let rows = receipts
+            .iter()
+            .map(|receipt| {
+                json!({
+                    "slot": receipt.slot_index + 1,
+                    "cid": receipt.custom_emoji_id,
+                    "fid": receipt.file_unique_id,
+                    "key": receipt.item_key,
+                    "sha256": receipt.content_sha256,
+                    "time": receipt.recorded_at_utc,
+                })
+            })
+            .collect::<Vec<_>>();
+        body.push_str("\n## Confirmed upload receipts\n\n");
+        body.push_str(&pack_rows::markdown(
+            &rows,
+            &[
+                ("slot", "Observed slot"),
+                ("cid", "Emoji ID"),
+                ("fid", "File unique ID"),
+                ("key", "Item key"),
+                ("sha256", "Upload SHA-256"),
+                ("time", "Recorded UTC"),
+            ],
+        ));
+        body.push('\n');
+    }
     let directory = data.join("manifests");
     std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
-    std::fs::write(directory.join(format!("{name}.md")), body.as_bytes()).map_err(|e| e.to_string())
+    crate::atomic::write_bytes(&directory.join(format!("{name}.md")), body.as_bytes())
+        .map_err(|e| e.to_string())
 }

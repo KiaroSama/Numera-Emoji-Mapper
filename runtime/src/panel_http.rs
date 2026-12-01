@@ -62,17 +62,32 @@ fn unread_body(code: u16, message: &str) -> Response {
         .insert("connection", "close".parse().unwrap());
     response
 }
+use crate::http_policy::{is_loopback_host, is_loopback_origin};
+
+#[cfg(test)]
+#[test]
+fn origin_and_host_have_distinct_exact_grammars() {
+    for authority in ["localhost:8765", "127.0.0.1", "[::1]:443"] {
+        assert!(is_loopback_host(authority));
+        assert!(!is_loopback_origin(authority));
+        assert!(is_loopback_origin(&format!("https://{authority}")));
+    }
+    for authority in [
+        "127.1",
+        "localhost:65536",
+        "localhost:",
+        "[::1]x",
+        "localhost/",
+        "localhost@localhost",
+    ] {
+        assert!(!is_loopback_host(authority));
+        assert!(!is_loopback_origin(&format!("http://{authority}")));
+    }
+}
+
+#[cfg(test)]
 fn loopback(raw: &str) -> bool {
-    let host = raw.rsplit("://").next().unwrap_or(raw);
-    let host = if host.starts_with('[') {
-        host.split(']')
-            .next()
-            .map(|s| format!("{s}]"))
-            .unwrap_or_default()
-    } else {
-        host.rsplit_once(':').map_or(host, |(h, _)| h).to_owned()
-    };
-    ["127.0.0.1", "localhost", "::1", "[::1]"].contains(&host.as_str())
+    is_loopback_host(raw) || is_loopback_origin(raw)
 }
 fn header<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
     headers
@@ -147,6 +162,13 @@ fn refresh(panel: &Panel) -> Result<Value, String> {
     panel_view::build(options)
 }
 fn get_page(panel: &Panel) -> Result<Response, String> {
+    let assets = panel.root.join("assets");
+    let page = std::fs::read_to_string(assets.join("panel.html")).map_err(|e| e.to_string())?;
+    let (version, icon) = crate::asset_version::versions(&panel.root).map_err(|e| e.to_string())?;
+    let mut nonce = [0_u8; 16];
+    getrandom::fill(&mut nonce).map_err(|_| "cannot generate panel script nonce")?;
+    let nonce = nonce.iter().map(|n| format!("{n:02x}")).collect::<String>();
+    let page = page.replacen("<script>", &format!(r#"<script nonce="{nonce}">"#), 1);
     #[cfg(test)]
     baseline_private_tests::before_view_lock(panel, "GET /");
     let mut guard = panel.view.lock().map_err(|_| "panel lock poisoned")?;
@@ -171,9 +193,8 @@ fn get_page(panel: &Panel) -> Result<Response, String> {
     let items = crate::intent::execute(
         json!({"operation":"overlay","view":guard["view"],"previous":previous}),
     )?;
-    let assets = panel.root.join("assets");
-    let page = std::fs::read_to_string(assets.join("panel.html")).map_err(|e| e.to_string())?;
-    let (version, icon) = crate::asset_version::versions(&panel.root).map_err(|e| e.to_string())?;
+    let hidden = guard["hidden"].to_string();
+    drop(guard);
     let fps = panel
         .options
         .get("preview_fps")
@@ -191,13 +212,20 @@ fn get_page(panel: &Panel) -> Result<Response, String> {
                 ),
             ),
             ("__PER_SET__", "200".into()),
-            ("__HIDDEN__", guard["hidden"].to_string()),
+            ("__HIDDEN__", hidden),
             ("__STALE__", script_json(&json!(stale))),
             ("__ASSET_VER__", version),
             ("__ICON_VER__", icon),
         ],
     );
-    Ok(response(200, page, "text/html; charset=utf-8", "no-store"))
+    let mut page = response(200, page, "text/html; charset=utf-8", "no-store");
+    let headers = page.headers_mut();
+    headers.insert("content-security-policy", format!("default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'").parse().map_err(|_| "invalid panel security policy")?);
+    headers.append(
+        "content-security-policy",
+        axum::http::HeaderValue::from_static("frame-ancestors 'none'"),
+    );
+    Ok(page)
 }
 fn file_response(path: &Path) -> Response {
     let mime = match path.extension().and_then(|s| s.to_str()).unwrap_or("") {
@@ -224,7 +252,11 @@ fn get(panel: &Panel, path: &str) -> Response {
             .unwrap_or_else(|e| response(409, e, "text/plain; charset=utf-8", "no-store")),
         _ if path.starts_with("/static/") => {
             let root = panel.root.join("assets");
-            let target = root.join(&path[8..]).canonicalize();
+            let asset = &path[8..];
+            if !crate::asset_version::PANEL_SCRIPTS.contains(&asset) && asset != "logo-128.png" {
+                return response(404, "not found", "text/plain", "no-store");
+            }
+            let target = root.join(asset).canonicalize();
             match (target, root.canonicalize()) {
                 (Ok(p), Ok(r)) if p.starts_with(&r) && p.is_file() => file_response(&p),
                 _ => response(404, "not found", "text/plain", "no-store"),
@@ -348,7 +380,9 @@ fn post(panel: &Panel, path: &str, payload: Value) -> Result<Response, String> {
 }
 async fn route(State(panel): State<Arc<Panel>>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
-    if !loopback(header(&parts.headers, "host")) {
+    if !is_loopback_host(header(&parts.headers, "host"))
+        || parts.headers.get_all("host").iter().count() != 1
+    {
         return response(403, "unexpected Host", "text/plain", "no-store");
     }
     let path = percent_encoding::percent_decode_str(parts.uri.path())
@@ -400,21 +434,24 @@ async fn route(State(panel): State<Arc<Panel>>, request: Request) -> Response {
             return response(400, "invalid preview parameters", "text/plain", "no-store");
         }
         let key = &path[9..];
-        let source = {
-            match panel.view.lock() {
-                Ok(guard) => guard["by_key"]
-                    .get(key)
-                    .and_then(Value::as_str)
-                    .map(PathBuf::from),
-                Err(_) => None,
-            }
-        };
+        let view = panel.clone();
+        let key = key.to_owned();
+        let lookup = key.clone();
+        let source = tokio::task::spawn_blocking(move || {
+            view.view.lock().ok()?["by_key"]
+                .get(lookup.as_str())
+                .and_then(Value::as_str)
+                .map(PathBuf::from)
+        })
+        .await
+        .ok()
+        .flatten();
         let Some(source) = source else {
             return response(404, "not found", "text/plain", "no-store");
         };
         return match panel
             .previews
-            .bytes(key, &source, fps.min(maximum), still, size)
+            .bytes(&key, &source, fps.min(maximum), still, size)
             .await
         {
             Ok(bytes) => response(
@@ -441,34 +478,37 @@ async fn route(State(panel): State<Arc<Panel>>, request: Request) -> Response {
         Ok(n) => n,
         Err(_) => return unread_body(411, "Content-Length required"),
     };
-    if length > 4 * 1024 * 1024 {
+    let limit = if path == "/api/client-log" {
+        16 * 1024
+    } else {
+        4 * 1024 * 1024
+    };
+    if length > limit {
         return unread_body(413, "body too large");
     }
-    let bytes = match tokio::time::timeout(Duration::from_secs(30), to_bytes(body, 4 * 1024 * 1024))
-        .await
-    {
-        Ok(Ok(b)) => b,
-        Ok(Err(_)) => return unread_body(413, "body too large"),
-        Err(_) => return unread_body(408, "request body timeout"),
-    };
     if !same_token(header(&parts.headers, "x-panel-token"), &panel.token) {
-        return answer(403, json!({"error":"bad or missing panel token"}));
+        return unread_body(403, "bad or missing panel token");
     }
-    if parts.headers.contains_key("origin") && !loopback(header(&parts.headers, "origin")) {
-        return answer(403, json!({"error":"unexpected Origin"}));
+    if parts.headers.contains_key("origin")
+        && (!is_loopback_origin(header(&parts.headers, "origin"))
+            || parts.headers.get_all("origin").iter().count() != 1)
+    {
+        return unread_body(403, "unexpected Origin");
     }
-    if header(&parts.headers, "content-type")
+    if !header(&parts.headers, "content-type")
         .split(';')
         .next()
         .unwrap_or("")
         .trim()
-        != "application/json"
+        .eq_ignore_ascii_case("application/json")
     {
-        return answer(
-            403,
-            json!({"error":"Content-Type must be application/json"}),
-        );
+        return unread_body(403, "Content-Type must be application/json");
     }
+    let bytes = match tokio::time::timeout(Duration::from_secs(30), to_bytes(body, limit)).await {
+        Ok(Ok(b)) => b,
+        Ok(Err(_)) => return unread_body(413, "body too large"),
+        Err(_) => return unread_body(408, "request body timeout"),
+    };
     let payload =
         match serde_json::from_slice::<Value>(if bytes.is_empty() { b"{}" } else { &bytes }) {
             Ok(v) if v.is_object() => v,
@@ -488,7 +528,7 @@ pub fn router(panel: Arc<Panel>) -> Router {
 
 pub async fn serve(mut panel: Panel, port: u16) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
-    panel.options["open_port"] = json!(port);
+    panel.options["open_port"] = json!(listener.local_addr()?.port());
     serve_listener(panel, listener, async {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => {},

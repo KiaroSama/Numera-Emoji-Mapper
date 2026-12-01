@@ -29,34 +29,23 @@ pub fn run(config: &Config, args: &[String], log: &RunLog) -> Result<u8, String>
     let mut i = 0;
     while i < args.len() {
         let raw = args[i].as_str();
-        let (option, inline) = match raw.split_once('=') {
-            Some((k, v)) if k.starts_with("--") => (k, Some(v)),
-            _ => (raw, None),
-        };
+        let (option, inline) = crate::cli_args::split_flag(raw);
         match option {
             "--help" | "-h" if inline.is_none() => help = true,
             "--apply" if inline.is_none() => options.apply = true,
             "--emoji-dir" | "--token-env" | "--state" | "--cache" | "--out" | "--candidates"
             | "--max-distance" | "--min-margin" => {
-                let value = match inline {
-                    Some(v) => v,
-                    None => {
-                        i += 1;
-                        args.get(i)
-                            .map(String::as_str)
-                            .ok_or_else(|| format!("{option} requires a value"))?
-                    }
-                };
+                let value = crate::cli_args::take_value(args, &mut i, inline, option)?;
                 match option {
                     "--emoji-dir" => {
-                        files.images = resolve_explicit(value);
+                        files.images = resolve_explicit(&value);
                         supplied_images = true;
                     }
-                    "--state" => files.state = resolve_explicit(value),
-                    "--cache" => files.cache = resolve_explicit(value),
-                    "--out" => files.output = resolve_explicit(value),
-                    "--candidates" => files.candidates = resolve_explicit(value),
-                    "--token-env" => token_key = value.to_owned(),
+                    "--state" => files.state = resolve_explicit(&value),
+                    "--cache" => files.cache = resolve_explicit(&value),
+                    "--out" => files.output = resolve_explicit(&value),
+                    "--candidates" => files.candidates = resolve_explicit(&value),
+                    "--token-env" => token_key = value,
                     "--max-distance" => {
                         options.max_distance = Some(
                             value

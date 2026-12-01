@@ -195,6 +195,13 @@ impl<M: MediaCodec> Publisher<'_, M> {
     pub(crate) fn reconcile_checked(&mut self, set: &mut Value, base: &str) -> Result<(), Failure> {
         let name = text(set, "name")?.to_owned();
         let live = self.live(&name)?;
+        let receipts = crate::reconcile::publish_receipts(&self.data, &name)?;
+        let verdict = crate::reconcile::receipt_verdict(&receipts, &live);
+        if verdict == "drift_detected" {
+            return Err(
+                "drift_detected: live identities differ from confirmed publish receipts".into(),
+            );
+        }
         let mut keys = list(set, "keys")?;
         let offset = usize::from(set["logo"].as_bool().unwrap_or(false));
         if live.len() < offset + keys.len() {
@@ -276,6 +283,9 @@ impl<M: MediaCodec> Publisher<'_, M> {
         }
         set["keys"] = json!(keys);
         set["live"] = json!(live.len());
+        if !receipts.is_empty() {
+            set["receipt_status"] = json!(verdict);
+        }
         Ok(())
     }
     pub fn mutate(
