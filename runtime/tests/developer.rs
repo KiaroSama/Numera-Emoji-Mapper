@@ -574,10 +574,15 @@ fn optional_check_reasons_are_independent() {
     );
     tools.npm = None;
     let (_, unavailable) = developer::plan_report(&root.0, &command, &tools).unwrap();
-    assert_eq!(unavailable.len(), 4);
-    assert!(
-        unavailable
-            .iter()
-            .all(|(_, reason)| *reason == "npm executable unavailable")
-    );
+    assert_eq!(unavailable.len(), 7);
+    let npm_unavailable = unavailable
+        .iter()
+        .filter(|(_, reason)| *reason == "npm executable unavailable")
+        .count();
+    assert_eq!(npm_unavailable, 6);
+    assert!(unavailable.iter().any(|(label, reason)| {
+        *label == "Launcher process contracts"
+            && (*reason == "assets/tests/launcher-process.js"
+                || *reason == "Node executable unavailable")
+    }));
 }
