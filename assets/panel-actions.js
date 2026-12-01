@@ -1,18 +1,19 @@
-// panel-actions.js -- selection gestures, toolbar, copy/toast and the boot block.
+// panel-actions.ts -- selection gestures, toolbar, copy/toast and the boot block.
 // Save queues live in panel-save.js, drag in panel-drag.js, history in panel-holding.js.
 // Loaded after
 // panel-grid.js, which owns ITEMS, the row model and the mounted cards.
 'use strict';
-
 let lastClickKey = null;
-
-function setAll(fn){ remember();
-  setIncludedMany(ITEMS.filter(it=>!it.isLogo).map(it=>[it, fn(it)]));
-  // relayout() too, not just the counter: unticking moves the pack splits.
-  relayout(); updateCount(); markSelDirty(); }
-
+let onPickChanged = null;
+function setAll(fn) {
+    remember();
+    setIncludedMany(ITEMS.filter(it => !it.isLogo).map(it => [it, fn(it)]));
+    // relayout() too, not just the counter: unticking moves the pack splits.
+    relayout();
+    updateCount();
+    markSelDirty();
+}
 // Reduced motion and Hover only previews share the gate in panel-motion.js.
-
 // --- Selection mode ------------------------------------------------------
 // Arranging a 200-card pack one emoji at a time is the slow part, so a run can
 // be picked and carried in one gesture. It is a MODE rather than a modifier
@@ -20,83 +21,159 @@ function setAll(fn){ remember();
 // different questions, and a chord that answers both is a chord that answers
 // the wrong one by accident.
 let selMode = false;
-
-function markPicked(key, on){
-  on ? picked.add(key) : picked.delete(key);
-  const node = cards.get(key);        // unmounted cards pick up the class on mount
-  if(node){ node.classList.toggle('picked', on); if(selMode) node.setAttribute('aria-pressed', String(on)); }
+function markPicked(key, on) {
+    if (on)
+        picked.add(key);
+    else
+        picked.delete(key);
+    const node = cards.get(key); // unmounted cards pick up the class on mount
+    if (node) {
+        node.classList.toggle('picked', on);
+        if (selMode)
+            node.setAttribute('aria-pressed', String(on));
+    }
+    onPickChanged?.(key, on);
 }
-function clearPicked(){ for(const k of [...picked]) markPicked(k, false); paintSelLabel(); }
-function paintSelLabel(){
-  document.getElementById('selLabel').textContent =
-    !selMode ? 'Selection: Off' : picked.size ? 'Selection: ' + picked.size + ' picked'
-                                              : 'Selection: On';
+function clearPicked() {
+    for (const k of [...picked])
+        markPicked(k, false);
+    paintSelLabel();
 }
-document.getElementById('selmode').addEventListener('click', ()=>{
-  remember();
-  selMode = !selMode;
-  document.body.classList.toggle('selmode', selMode);
-  document.getElementById('selmode').setAttribute('aria-pressed', selMode ? 'true' : 'false');
-  // Leaving the mode drops the picks: a hidden selection that still moves cards
-  // on the next drag is the worst version of this feature.
-  if(!selMode) clearPicked(); else paintSelLabel();
-  relayout();
+function pickAll() {
+    remember();
+    for (const it of ITEMS)
+        if (!it.isLogo && it.included)
+            markPicked(it.key, true);
+    paintSelLabel();
+}
+function invertPicked() {
+    remember();
+    for (const it of ITEMS)
+        if (!it.isLogo && it.included)
+            markPicked(it.key, !picked.has(it.key));
+    paintSelLabel();
+}
+const zoomInput = requireEl('zoomReset');
+function applyZoomInput() {
+    const n = Number(zoomInput.value.replace(/%$/, '').trim());
+    if (Number.isFinite(n) && n > 0)
+        setZoom(n / 100);
+    paintZoom();
+    zoomInput.blur();
+}
+zoomInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+        e.preventDefault();
+        applyZoomInput();
+    }
+    else if (e.key === 'Escape') {
+        e.preventDefault();
+        paintZoom();
+        zoomInput.blur();
+    }
 });
-
+zoomInput.addEventListener('blur', applyZoomInput);
+zoomInput.addEventListener('focus', () => zoomInput.select());
+zoomInput.addEventListener('dblclick', () => setZoom(1));
+function paintSelLabel() {
+    requireEl('selLabel').textContent =
+        !selMode ? 'Selection: Off' : picked.size ? 'Selection: ' + picked.size + ' picked'
+            : 'Selection: On';
+}
+requireEl('selmode').addEventListener('click', () => {
+    remember();
+    selMode = !selMode;
+    document.body.classList.toggle('selmode', selMode);
+    requireEl('selmode').setAttribute('aria-pressed', selMode ? 'true' : 'false');
+    // Leaving the mode drops the picks: a hidden selection that still moves cards
+    // on the next drag is the worst version of this feature.
+    if (!selMode)
+        clearPicked();
+    else
+        paintSelLabel();
+    relayout();
+});
 // Drag ACROSS the pick boxes to take a run. Pointer events, not HTML5 drag:
 // the card's own draggable is what carries the set, and one element cannot do
 // both gestures. Starting on the box is what tells them apart.
-let paintFrom = null, paintTo = null;
-let strokeBase = null;        // what was picked BEFORE this stroke
-let strokeSpan = [];          // indices this stroke is currently claiming
-let lastPick = null;          // a key survives reorders, unlike a remembered index
-grid.addEventListener('pointerdown', e=>{
-  if(!selMode) return;
-  const box = e.target.closest('.pick'); if(!box) return;
-  const card = box.closest('.card');
-  const i = ITEMS.findIndex(x=>x.key===card.dataset.key);
-  if(i < 0 || ITEMS[i].isLogo || !ITEMS[i].included) return;
-  e.preventDefault();
-  if(filtersActive()){ pickCardAt(i, false); return; }
-  remember();
-  const anchor = ITEMS.findIndex(x=>x.key===lastPick && x.included);
-  paintFrom = e.shiftKey && anchor >= 0 ? anchor : i;
-  if(!e.shiftKey || anchor < 0) lastPick = ITEMS[i].key;
-  paintTo = !picked.has(ITEMS[i].key);   // the whole stroke does what the first box did
-  // The stroke is re-applied from this baseline on every move, so dragging BACK
-  // shrinks the run instead of leaving whatever the pointer already passed.
-  strokeBase = new Set(picked);
-  strokeSpan = [];
-  applyStroke(i);
-  try{ box.setPointerCapture(e.pointerId); }catch(_){}
+let paintFrom = null;
+let paintTo = null;
+let strokeBase = null; // what was picked BEFORE this stroke
+let strokeSpan = []; // indices this stroke is currently claiming
+let lastPick = null; // a key survives reorders, unlike a remembered index
+grid.addEventListener('pointerdown', (e) => {
+    if (!selMode || !(e.target instanceof Element))
+        return;
+    const box = e.target.closest('.pick');
+    if (!box)
+        return;
+    const card = box.closest('.card');
+    const key = card?.dataset.key;
+    if (!key)
+        return;
+    const i = ITEMS.findIndex(x => x.key === key);
+    if (i < 0 || ITEMS[i].isLogo || !ITEMS[i].included)
+        return;
+    e.preventDefault();
+    if (filtersActive()) {
+        pickCardAt(i, false);
+        return;
+    }
+    remember();
+    const anchor = ITEMS.findIndex(x => x.key === lastPick && x.included);
+    paintFrom = e.shiftKey && anchor >= 0 ? anchor : i;
+    if (!e.shiftKey || anchor < 0)
+        lastPick = ITEMS[i].key;
+    paintTo = !picked.has(ITEMS[i].key); // the whole stroke does what the first box did
+    // The stroke is re-applied from this baseline on every move, so dragging BACK
+    // shrinks the run instead of leaving whatever the pointer already passed.
+    strokeBase = new Set(picked);
+    strokeSpan = [];
+    applyStroke(i);
+    try {
+        box.setPointerCapture(e.pointerId);
+    }
+    catch { }
 });
-grid.addEventListener('pointermove', e=>{
-  if(paintFrom === null || filtersActive()) return;
-  const under = document.elementFromPoint(e.clientX, e.clientY);
-  const card = under && under.closest && under.closest('.card');
-  if(!card) return;
-  const j = ITEMS.findIndex(x=>x.key===card.dataset.key);
-  if(j < 0) return;
-  applyStroke(j);
+grid.addEventListener('pointermove', (e) => {
+    if (paintFrom === null || filtersActive())
+        return;
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const card = under?.closest('.card');
+    const key = card?.dataset.key;
+    if (!key)
+        return;
+    const j = ITEMS.findIndex(x => x.key === key);
+    if (j < 0)
+        return;
+    applyStroke(j);
 });
-
-function applyStroke(j){
-  const [a,b] = [Math.min(paintFrom,j), Math.max(paintFrom,j)];
-  const span = [];
-  for(let k=a;k<=b;k++){ if(!ITEMS[k].isLogo && ITEMS[k].included) span.push(k); }
-  const now = new Set(span), was = new Set(strokeSpan);
-  for(const k of strokeSpan){                    // released by dragging back
-    if(!now.has(k)) markPicked(ITEMS[k].key, strokeBase.has(ITEMS[k].key));
-  }
-  // Only the keys that just entered: re-marking the whole span on every
-  // pointer move made a long stroke quadratic.
-  for(const k of span) if(!was.has(k)) markPicked(ITEMS[k].key, paintTo);
-  strokeSpan = span;
-  paintSelLabel();
+function applyStroke(j) {
+    if (paintFrom === null || paintTo === null || strokeBase === null)
+        return;
+    const [a, b] = [Math.min(paintFrom, j), Math.max(paintFrom, j)];
+    const span = [];
+    for (let k = a; k <= b; k++) {
+        if (!ITEMS[k].isLogo && ITEMS[k].included)
+            span.push(k);
+    }
+    const now = new Set(span);
+    const was = new Set(strokeSpan);
+    for (const k of strokeSpan) { // released by dragging back
+        if (!now.has(k))
+            markPicked(ITEMS[k].key, strokeBase.has(ITEMS[k].key));
+    }
+    // Only the keys that just entered: re-marking the whole span on every
+    // pointer move made a long stroke quadratic.
+    for (const k of span)
+        if (!was.has(k))
+            markPicked(ITEMS[k].key, paintTo);
+    strokeSpan = span;
+    paintSelLabel();
 }
-for(const ev of ['pointerup','pointercancel'])
-  window.addEventListener(ev, ()=>{ paintFrom = null; });
-
+for (const ev of ['pointerup', 'pointercancel']) {
+    window.addEventListener(ev, () => { paintFrom = null; });
+}
 /** Toggle one card, with Shift taking the range from the last pick.
  *
  *  A CLICK, and on the whole card. That is safe next to the card's own drag
@@ -104,123 +181,162 @@ for(const ev of ['pointerup','pointercancel'])
  *  for the tray in feature 002, and a grid card is the same kind of draggable
  *  element. The span rule is `applyStroke`'s: the logo and anything that does
  *  not ship are skipped, so the two ways of selecting cannot disagree. */
-function pickCardAt(i, shift){
-  remember();
-  const anchor = ITEMS.findIndex(x=>x.key===lastPick && x.included);
-  const on = !picked.has(ITEMS[i].key);
-  const [a,b] = shift && anchor >= 0 ? [Math.min(anchor,i), Math.max(anchor,i)] : [i,i];
-  for(let k=a;k<=b;k++){ if(!ITEMS[k].isLogo && ITEMS[k].included) markPicked(ITEMS[k].key, on); }
-  if(!shift || anchor < 0) lastPick = ITEMS[i].key;
-  paintSelLabel();
+function pickCardAt(i, shift) {
+    remember();
+    const anchor = ITEMS.findIndex(x => x.key === lastPick && x.included);
+    const on = !picked.has(ITEMS[i].key);
+    const [a, b] = shift && anchor >= 0 ? [Math.min(anchor, i), Math.max(anchor, i)] : [i, i];
+    for (let k = a; k <= b; k++) {
+        if (!ITEMS[k].isLogo && ITEMS[k].included)
+            markPicked(ITEMS[k].key, on);
+    }
+    if (!shift || anchor < 0)
+        lastPick = ITEMS[i].key;
+    paintSelLabel();
 }
-
-grid.addEventListener('click',e=>{
-  if(!(e.target instanceof Element)) return;
-  // Copying must not also toggle the card: the label sits inside it, so this
-  // has to run first and stop there.
-  const cp = e.target.closest('.copyable');
-  if(cp){ e.stopPropagation(); copyText(cp.dataset.copy); return; }
-  const card = e.target.closest('.card'); if(!card) return;
-  // The pick box already toggled on pointerdown.
-  if(selMode && e.target.closest('.pick')) return;
-  toggleGridCard(card.dataset.key, e.shiftKey);
+grid.addEventListener('click', (e) => {
+    if (!(e.target instanceof Element))
+        return;
+    // Copying must not also toggle the card: the label sits inside it, so this
+    // has to run first and stop there.
+    const cp = e.target.closest('.copyable');
+    if (cp) {
+        e.stopPropagation();
+        void copyText(cp.dataset.copy ?? '');
+        return;
+    }
+    const card = e.target.closest('.card');
+    if (!card)
+        return;
+    // The pick box already toggled on pointerdown.
+    if (selMode && e.target.closest('.pick'))
+        return;
+    const key = card.dataset.key;
+    if (key)
+        toggleGridCard(key, e.shiftKey);
 });
-
-function toggleGridCard(key, shift){
-  const i = ITEMS.findIndex(x=>x.key===key);
-  if(i < 0 || ITEMS[i].isLogo) return;
-  // A filtered range would include items the operator cannot see.
-  const range = shift && !filtersActive();
-  if(selMode && ITEMS[i].included){ pickCardAt(i, range); return; }
-  remember();
-  const anchor = range && lastClickKey !== null ? ITEMS.findIndex(x=>x.key===lastClickKey) : -1;
-  if(anchor >= 0){
-    const [a,b]=[Math.min(anchor,i),Math.max(anchor,i)];
-    const val = !ITEMS[i].included;
-    for(let k=a;k<=b;k++){ if(ITEMS[k].isLogo) continue; setIncluded(ITEMS[k], val); }
-  } else {
-    setIncluded(ITEMS[i], !ITEMS[i].included);
-  }
-  lastClickKey=ITEMS[i].key; relayout(); updateCount(); markSelDirty();
+function toggleGridCard(key, shift) {
+    const i = ITEMS.findIndex(x => x.key === key);
+    if (i < 0 || ITEMS[i].isLogo)
+        return;
+    // A filtered range would include items the operator cannot see.
+    const range = shift && !filtersActive();
+    if (selMode && ITEMS[i].included) {
+        pickCardAt(i, range);
+        return;
+    }
+    remember();
+    const anchor = range && lastClickKey !== null ? ITEMS.findIndex(x => x.key === lastClickKey) : -1;
+    if (anchor >= 0) {
+        const [a, b] = [Math.min(anchor, i), Math.max(anchor, i)];
+        const val = !ITEMS[i].included;
+        for (let k = a; k <= b; k++) {
+            if (ITEMS[k].isLogo)
+                continue;
+            setIncluded(ITEMS[k], val);
+        }
+    }
+    else {
+        setIncluded(ITEMS[i], !ITEMS[i].included);
+    }
+    lastClickKey = ITEMS[i].key;
+    relayout();
+    updateCount();
+    markSelDirty();
 }
-
 // Plain document scrolling, NOT scrollIntoView. scrollIntoView aligns the
 // element with the top of the VIEWPORT, which is behind the sticky header, so
 // "Top" stopped one header short and hid the Pack 1 marker; the same alignment
 // rule cut the bottom short. The document ends where the last row does -- the
 // bottom spacer sees to that -- and the header floats above it.
-document.getElementById('top').onclick=()=>window.scrollTo({top:0});
-document.getElementById('bot').onclick=()=>
-  window.scrollTo({top:document.documentElement.scrollHeight});
-document.getElementById('all').onclick=()=>selMode ? pickAll() : setAll(()=>true);
-document.getElementById('none').onclick=()=>{ if(selMode){remember();clearPicked();}else setAll(()=>false); };
-document.getElementById('inv').onclick=()=>selMode ? invertPicked() : setAll(x=>!x.included);
-document.getElementById('anim').onclick=()=>{
-  remember();
-  ANIM_ON = !ANIM_ON;
-  prefs.set('animOn', ANIM_ON ? '1' : '0');
-  applyAnim();
+requireEl('top').onclick = () => window.scrollTo({ top: 0 });
+requireEl('bot').onclick = () => window.scrollTo({ top: document.documentElement.scrollHeight });
+requireEl('all').onclick = () => selMode ? pickAll() : setAll(() => true);
+requireEl('none').onclick = () => { if (selMode) {
+    remember();
+    clearPicked();
+}
+else
+    setAll(() => false); };
+requireEl('inv').onclick = () => selMode ? invertPicked() : setAll(x => !x.included);
+requireEl('anim').onclick = () => {
+    remember();
+    ANIM_ON = !ANIM_ON;
+    prefs.set('animOn', ANIM_ON ? '1' : '0');
+    applyAnim();
 };
 // Preview backdrop switcher: makes black / hollow / faint emoji visible.
-const BGS=['checker','light','dark','gray'];
-const BGLABEL={checker:'Checker',light:'Light',dark:'Dark',gray:'Gray'};
-function applyBg(b){
-  // A stored value can be anything -- an older build's name, or a profile that
-  // hands back a string nobody here wrote. Unknown means the default, not a
-  // backdrop class that matches no rule and a label reading "undefined".
-  if(!BGS.includes(b)) b = 'checker';
-  BGS.forEach(x=>document.body.classList.remove('bg-'+x));
-  document.body.classList.add('bg-'+b);
-  document.getElementById('bg').textContent='Backdrop: '+BGLABEL[b];
-  prefs.set('emojiBg', b);
+const BGS = ['checker', 'light', 'dark', 'gray'];
+const BGLABEL = { checker: 'Checker', light: 'Light', dark: 'Dark', gray: 'Gray' };
+function isBackdrop(value) {
+    return value === 'checker' || value === 'light' || value === 'dark' || value === 'gray';
 }
-document.getElementById('bg').onclick=()=>{
-  remember();
-  const cur=BGS.find(x=>document.body.classList.contains('bg-'+x))||'checker';
-  applyBg(BGS[(BGS.indexOf(cur)+1)%BGS.length]);
+function applyBg(b) {
+    // A stored value can be anything -- an older build's name, or a profile that
+    // hands back a string nobody here wrote. Unknown means the default, not a
+    // backdrop class that matches no rule and a label reading "undefined".
+    const backdrop = isBackdrop(b) ? b : 'checker';
+    BGS.forEach(x => document.body.classList.remove('bg-' + x));
+    document.body.classList.add('bg-' + backdrop);
+    requireEl('bg').textContent = 'Backdrop: ' + BGLABEL[backdrop];
+    prefs.set('emojiBg', backdrop);
+}
+requireEl('bg').onclick = () => {
+    remember();
+    const cur = BGS.find(x => document.body.classList.contains('bg-' + x)) ?? 'checker';
+    applyBg(BGS[(BGS.indexOf(cur) + 1) % BGS.length]);
 };
-async function copyText(text){
-  if(!text) return;
-  // The panel is served from a loopback host, which IS a secure context, so
-  // the async clipboard API is normally available. It still REJECTS in real
-  // situations -- "Document is not focused" is the one this hit in testing --
-  // so a rejection falls through to execCommand rather than giving up.
-  if(navigator.clipboard && window.isSecureContext){
-    try{ await navigator.clipboard.writeText(text); toast('Copied ' + text); return; }
-    catch(_){ /* fall through */ }
-  }
-  let ok = false;
-  try{
-    const ta = document.createElement('textarea');
-    ta.value = text; ta.setAttribute('readonly','');
-    ta.style.cssText = 'position:fixed;top:-1000px';
-    document.body.appendChild(ta);
-    ta.select(); ta.setSelectionRange(0, text.length);
-    ok = document.execCommand('copy');
-    ta.remove();
-  }catch(_){ ok = false; }
-  // Never claim a copy that did not happen: the user would paste whatever was
-  // on the clipboard before and not know why it was wrong.
-  toast(ok ? 'Copied ' + text : 'Could not copy — select and copy manually');
+async function copyText(text) {
+    if (!text)
+        return;
+    // The panel is served from a loopback host, which IS a secure context, so
+    // the async clipboard API is normally available. It still REJECTS in real
+    // situations -- "Document is not focused" is the one this hit in testing --
+    // so a rejection falls through to execCommand rather than giving up.
+    if (navigator.clipboard && window.isSecureContext) {
+        try {
+            await navigator.clipboard.writeText(text);
+            toast('Copied ' + text);
+            return;
+        }
+        catch { /* fall through */ }
+    }
+    let ok = false;
+    try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;top:-1000px';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        ok = document.execCommand('copy');
+        ta.remove();
+    }
+    catch {
+        ok = false;
+    }
+    // Never claim a copy that did not happen: the user would paste whatever was
+    // on the clipboard before and not know why it was wrong.
+    toast(ok ? 'Copied ' + text : 'Could not copy — select and copy manually');
 }
-
 let toastTimer;
-function toast(msg){
-  const t=document.getElementById('toast');
-  t.textContent=msg;
-  clearTimeout(toastTimer);
-  t.classList.add('show');
-  toastTimer=setTimeout(()=>t.classList.remove('show'),2600);
+function toast(msg) {
+    const t = requireEl('toast');
+    t.textContent = msg;
+    if (toastTimer !== undefined)
+        clearTimeout(toastTimer);
+    t.classList.add('show');
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
 }
-
-function bootPanel(){
-  applyBg(prefs.get('emojiBg', 'checker'));
-  loadZoom();
-  measure();
-  relayout();
-  updateCount();
-  markSelDirty();
-  applyAnim();
-  observeLayout();
-  savedSnapshot=snapshot();
+function bootPanel() {
+    applyBg(prefs.get('emojiBg', 'checker'));
+    loadZoom();
+    measure();
+    relayout();
+    updateCount();
+    markSelDirty();
+    applyAnim();
+    observeLayout();
+    savedSnapshot = snapshot();
 }

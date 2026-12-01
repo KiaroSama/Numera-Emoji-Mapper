@@ -141,11 +141,15 @@ Front-end:
   caps request frequency. UI actions and error locations go to the panel's
   normal UTF-8 UTC log; arbitrary exception text and private content do not.
   Logging failure does not enter or block either save queue.
-- **The panel scripts** load in this order, as classic scripts sharing one
-  scope (`asset_version::PANEL_SCRIPTS`): `panel-grid.js`, `panel-motion.js`,
-  `panel-save.js`, `panel-drag.js`, `panel-actions.js`, `panel-holding.js`,
-  `panel-draft.js`. `assets/jsconfig.json` and `assets/panel-globals.d.ts` let
-  `tsc` type-check them (`checkJs`); the CI `worker` job runs it.
+- **The panel scripts** are authored in strict TypeScript under `assets/src/`
+  (`assets/src/panel-*.ts` plus `assets/src/panel-globals.d.ts`) and compiled
+  with `assets/tsconfig.panel.json` to generated classic-script artifacts loaded
+  in this order (`asset_version::PANEL_SCRIPTS`): `panel-grid.js`,
+  `panel-motion.js`, `panel-save.js`, `panel-drag.js`, `panel-actions.js`,
+  `panel-holding.js`, `panel-draft.js`, `panel-filter.js`. CI compiles
+  `assets/tsconfig.panel.json` and `assets/tsconfig.gallery.json`, type-checks
+  `assets/tsconfig.tests.json`, and checks `git diff --exit-code` on the
+  generated `.js` artifacts.
 - **The grid is virtual** (`assets/panel-grid.js`). `ITEMS` is the order and
   the selection; the DOM holds only the rows within half a screen or three rows
   of the viewport, whichever is smaller, between two spacers that carry the height of everything above and

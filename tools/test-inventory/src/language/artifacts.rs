@@ -201,14 +201,24 @@ pub(super) fn json_has_program(value: &serde_json::Value) -> bool {
     }
 }
 fn declaration_file(path: &str) -> bool {
-    path == "assets/panel-globals.d.ts"
+    matches!(
+        path,
+        "assets/src/panel-globals.d.ts" | "assets/tests/test-globals.d.ts"
+    )
 }
 pub(super) fn browser(path: &str) -> bool {
-    path.starts_with("assets/")
-        && [".js", ".html", ".css"]
+    let generated_js = path == "assets/pack-gallery.js"
+        || path.starts_with("assets/panel-")
+            && path.ends_with(".js")
+            && !path["assets/".len()..].contains('/');
+    let browser_ts = path == "assets/playwright.config.ts"
+        || (path.starts_with("assets/src/") || path.starts_with("assets/tests/"))
+            && path.ends_with(".ts");
+    let static_web = path.starts_with("assets/")
+        && [".html", ".css"]
             .iter()
-            .any(|suffix| path.ends_with(suffix))
-        || declaration_file(path)
+            .any(|suffix| path.ends_with(suffix));
+    generated_js || browser_ts || static_web || declaration_file(path)
 }
 pub(super) fn worker(path: &str) -> bool {
     (path.starts_with("worker/src/") || path.starts_with("worker/test/")) && path.ends_with(".ts")

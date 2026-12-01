@@ -219,7 +219,7 @@ fn playwright_collection_requires_unique_live_specs_without_skips_or_extra_proje
     let mut entries = Vec::new();
     let mut errors = Vec::new();
     playwright_cases(
-        &json!({"suites":[{"specs":[{"title":"test_panel_browser.C.test_x","file":"panel_browser.spec.js","tests":[{"expectedStatus":"passed"}]}]}]}),
+        &json!({"suites":[{"specs":[{"title":"test_panel_browser.C.test_x","file":"panel_browser.spec.ts","tests":[{"expectedStatus":"passed"}]}]}]}),
         &mut entries,
         &mut errors,
     );
@@ -228,13 +228,13 @@ fn playwright_collection_requires_unique_live_specs_without_skips_or_extra_proje
         entries,
         vec![(
             "tests.test_panel_browser.C.test_x".into(),
-            "panel_browser.spec.js".into()
+            "panel_browser.spec.ts".into()
         )]
     );
     let mut entries = Vec::new();
     let mut errors = Vec::new();
     playwright_cases(
-        &json!({"specs":[{"title":"test_panel_browser.C.test_x","file":"panel_browser.spec.js","tests":[{"expectedStatus":"skipped"},{"expectedStatus":"passed"}]}]}),
+        &json!({"specs":[{"title":"test_panel_browser.C.test_x","file":"panel_browser.spec.ts","tests":[{"expectedStatus":"skipped"},{"expectedStatus":"passed"}]}]}),
         &mut entries,
         &mut errors,
     );

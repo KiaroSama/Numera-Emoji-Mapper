@@ -175,7 +175,7 @@ fn check_plan_runs_rustfmt_clippy_and_available_browser_and_worker_checks() {
     root.file("tools/ci/Cargo.toml", b"");
     root.file("tools/test-inventory/Cargo.toml", b"");
     let steps = developer::plan(&root.0, &Command::Check(Options::default()), &tools()).unwrap();
-    assert_eq!(steps.len(), 18);
+    assert_eq!(steps.len(), 19);
     let argv = |index: usize| {
         steps[index]
             .argv
@@ -212,7 +212,7 @@ fn check_plan_runs_rustfmt_clippy_and_available_browser_and_worker_checks() {
         argv(12),
         ["selected npm", "--prefix", "worker", "run", "typecheck"]
     );
-    let config = root.0.join("assets/jsconfig.json");
+    let config = root.0.join("assets/tsconfig.panel.json");
     assert_eq!(
         argv(13),
         [
@@ -227,19 +227,23 @@ fn check_plan_runs_rustfmt_clippy_and_available_browser_and_worker_checks() {
             "--noEmit"
         ]
     );
-    let gallery_config = root.0.join("assets/jsconfig.gallery.json");
+    let gallery_config = root.0.join("assets/tsconfig.gallery.json");
     let gallery = argv(14);
     assert_eq!(&gallery[..7], &argv(13)[..7]);
     assert_eq!(
         &gallery[7..],
         [gallery_config.to_str().unwrap(), "--noEmit"]
     );
-    assert_eq!(argv(15), ["selected npm", "--prefix", "worker", "test"]);
+    let tests_config = root.0.join("assets/tsconfig.tests.json");
+    let tests_ts = argv(15);
+    assert_eq!(&tests_ts[..7], &argv(13)[..7]);
+    assert_eq!(&tests_ts[7..], [tests_config.to_str().unwrap(), "--noEmit"]);
+    assert_eq!(argv(16), ["selected npm", "--prefix", "worker", "test"]);
     assert_eq!(
-        argv(16),
+        argv(17),
         ["selected npm", "run", "test:workerd", "--prefix", "worker"]
     );
-    assert_eq!(argv(17), ["selected npm", "--prefix", "assets", "test"]);
+    assert_eq!(argv(18), ["selected npm", "--prefix", "assets", "test"]);
     for (index, command, manifest) in [
         (2, "fmt", "tools/ci/Cargo.toml"),
         (3, "clippy", "tools/ci/Cargo.toml"),
@@ -553,7 +557,7 @@ fn optional_check_reasons_are_independent() {
         ..Options::default()
     };
     let (_, disabled) = developer::plan_report(&root.0, &Command::Check(options), &tools).unwrap();
-    assert_eq!(disabled.len(), 7);
+    assert_eq!(disabled.len(), 8);
     assert!(disabled.iter().all(|(_, reason)| *reason == "--no-web"));
     let command = Command::Check(Options::default());
     let (_, missing) = developer::plan_report(&root.0, &command, &tools).unwrap();
@@ -574,15 +578,15 @@ fn optional_check_reasons_are_independent() {
     );
     tools.npm = None;
     let (_, unavailable) = developer::plan_report(&root.0, &command, &tools).unwrap();
-    assert_eq!(unavailable.len(), 7);
+    assert_eq!(unavailable.len(), 8);
     let npm_unavailable = unavailable
         .iter()
         .filter(|(_, reason)| *reason == "npm executable unavailable")
         .count();
-    assert_eq!(npm_unavailable, 6);
+    assert_eq!(npm_unavailable, 7);
     assert!(unavailable.iter().any(|(label, reason)| {
         *label == "Launcher process contracts"
-            && (*reason == "assets/tests/launcher-process.js"
+            && (*reason == "assets/tests/launcher-process.ts"
                 || *reason == "Node executable unavailable")
     }));
 }

@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noImplicitOverride": true,
+    "erasableSyntaxOnly": true,
+    "rootDir": "src",
+    "outDir": ".",
+    "newLine": "lf",
+    "skipLibCheck": true
+  },
+  "files": [
+    "src/pack-gallery.ts"
+  ]
+}

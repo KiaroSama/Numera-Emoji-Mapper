@@ -196,6 +196,10 @@ pub fn plan_report(
                         "Gallery script type check",
                         "worker/node_modules/typescript/package.json",
                     ),
+                    (
+                        "Browser test type check",
+                        "worker/node_modules/typescript/package.json",
+                    ),
                     ("Worker tests", "worker/node_modules/vitest/package.json"),
                     (
                         "Worker runtime smoke tests",
@@ -222,14 +226,16 @@ pub fn plan_report(
                     let Some(npm) = &tools.npm else {
                         continue;
                     };
-                    let config = root.join(if label == "Gallery script type check" {
-                        "assets/jsconfig.gallery.json"
-                    } else {
-                        "assets/jsconfig.json"
+                    let config = root.join(match label {
+                        "Gallery script type check" => "assets/tsconfig.gallery.json",
+                        "Browser test type check" => "assets/tsconfig.tests.json",
+                        _ => "assets/tsconfig.panel.json",
                     });
                     let argv: &[&str] = match label {
                         "Worker type check" => &["--prefix", "worker", "run", "typecheck"],
-                        "Browser script type check" | "Gallery script type check" => &[
+                        "Browser script type check"
+                        | "Gallery script type check"
+                        | "Browser test type check" => &[
                             "--prefix",
                             "worker",
                             "exec",
@@ -253,7 +259,7 @@ pub fn plan_report(
                     Some(NpmCommand::Node { executable, .. }) => Some(executable.clone()),
                     _ => crate::codec_process::executable("node").ok(),
                 };
-                let launcher = "assets/tests/launcher-process.js";
+                let launcher = "assets/tests/launcher-process.ts";
                 let label = "Launcher process contracts";
                 match (options.web, node, root.join(launcher).is_file()) {
                     (true, Some(node), true) => {
@@ -491,7 +497,7 @@ mod windows_tests {
             "worker/node_modules/typescript/package.json",
             "worker/node_modules/vitest/package.json",
             "worker/node_modules/wrangler/package.json",
-            "assets/tests/launcher-process.js",
+            "assets/tests/launcher-process.ts",
             "assets/node_modules/@playwright/test/package.json",
         ] {
             let path = root.path().join(relative);
@@ -514,6 +520,7 @@ mod windows_tests {
                 "Worker type check",
                 "Browser script type check",
                 "Gallery script type check",
+                "Browser test type check",
                 "Worker tests",
                 "Worker runtime smoke tests",
                 "Browser tests",

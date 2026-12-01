@@ -464,7 +464,7 @@ fn guard_the_page_polls_and_keeps_the_warning_up() {
 fn guard_unsaved_work_is_remembered_and_retried() {
     let script = support::script();
     assert!(script.contains("pendingOrder"));
-    let beat = &script[script.find("setInterval(async ()=>{").unwrap()..];
+    let beat = &script[script.find("setInterval(async () => {").unwrap()..];
     assert!(
         beat.chars()
             .take(600)
@@ -495,7 +495,7 @@ fn guard_the_browser_asks_before_closing_on_unsaved_work() {
             .chars()
             .take(200)
             .collect::<String>()
-            .contains("if(pendingOrder)")
+            .contains("if (pendingOrder)")
     );
 }
 // OriginalID: test_panel_guard.RefreshMustActuallyRefresh.test_a_reload_sees_a_change_another_process_made

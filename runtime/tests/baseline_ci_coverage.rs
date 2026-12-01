@@ -59,7 +59,7 @@ fn browser_files() -> BTreeSet<String> {
         .map(|entry| entry.unwrap().path())
         .filter(|path| {
             path.file_name()
-                .is_some_and(|name| name.to_string_lossy().ends_with(".spec.js"))
+                .is_some_and(|name| name.to_string_lossy().ends_with(".spec.ts"))
         })
         .map(|path| path.file_name().unwrap().to_str().unwrap().to_owned())
         .collect()
@@ -164,7 +164,7 @@ fn browser_job_claims_every_discovered_spec_automatically() {
         serde_json::from_str(&std::fs::read_to_string(root().join("assets/package.json")).unwrap())
             .unwrap();
     assert_eq!(package["scripts"]["test"], "playwright test");
-    let config = std::fs::read_to_string(root().join("assets/playwright.config.js")).unwrap();
+    let config = std::fs::read_to_string(root().join("assets/playwright.config.ts")).unwrap();
     assert!(config.contains("testDir: './tests'"));
     assert!(!config.contains("testMatch:"));
     assert!(!config.contains("testIgnore:"));

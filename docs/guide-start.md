@@ -24,7 +24,7 @@ Numera Emoji Mapper/
   numera-emoji.exe           packaged Windows executable (numera-emoji on Linux)
   runtime/src/              Rust application, codecs, contributor and administration tools
   runtime/Cargo.toml         standalone first-party Rust crate
-  assets/                   panel HTML/CSS/JavaScript and separate browser tests
+  assets/                   panel HTML/CSS, strict TypeScript sources (`src/`, `tests/`), and compiled JS artifacts
   lib/                      packaged native libraries when required by the platform
   worker/                   Cloudflare Worker TypeScript and its tests
   tests/                    independent historical fixtures and test provenance
@@ -72,7 +72,8 @@ removing the old one. See [launcher and packaging](native-launcher.md).
 
 Rust owns the catalog, transport/retries, state/locks, collectors/publishers,
 bot, HTTP panel, media worker, raster/SVG/Lottie codecs and coin matching.
-The browser UI remains JavaScript and the Cloudflare Worker remains TypeScript.
+The browser panel and gallery are written in strict TypeScript compiled to
+generated browser JavaScript artifacts, and the Cloudflare Worker stays TypeScript.
 FFmpeg/FFprobe are external tools for video. The local application and its
 contributor tools execute Rust binaries.
 

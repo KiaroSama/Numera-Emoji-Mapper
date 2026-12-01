@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noImplicitOverride": true,
+    "erasableSyntaxOnly": true,
+    "rootDir": "src",
+    "outDir": ".",
+    "newLine": "lf",
+    "skipLibCheck": true
+  },
+  "files": [
+    "src/panel-globals.d.ts",
+    "src/panel-grid.ts",
+    "src/panel-motion.ts",
+    "src/panel-save.ts",
+    "src/panel-drag.ts",
+    "src/panel-actions.ts",
+    "src/panel-holding.ts",
+    "src/panel-draft.ts",
+    "src/panel-filter.ts"
+  ]
+}

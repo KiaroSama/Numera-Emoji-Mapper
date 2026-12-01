@@ -22,7 +22,7 @@ fn installed_web_dependencies(root: &Path) {
         "worker/node_modules/typescript/package.json",
         "worker/node_modules/vitest/package.json",
         "worker/node_modules/wrangler/package.json",
-        "assets/tests/launcher-process.js",
+        "assets/tests/launcher-process.ts",
         "assets/node_modules/@playwright/test/package.json",
     ] {
         file(root, relative, b"{}");
@@ -73,6 +73,7 @@ fn standard_windows_npm_layout_admits_every_available_web_check() {
             "Worker type check",
             "Browser script type check",
             "Gallery script type check",
+            "Browser test type check",
             "Worker tests",
             "Worker runtime smoke tests",
             "Browser tests",
@@ -278,7 +279,7 @@ fn windows_npm_process_preserves_literal_arguments_and_failure_exit() {
             "--",
             "tsc",
             "-p",
-            root.0.join("assets/jsconfig.json").to_str().unwrap(),
+            root.0.join("assets/tsconfig.panel.json").to_str().unwrap(),
             "--noEmit",
             "",
             "literal \"quote\" & semicolon; %PATH% !caret^",

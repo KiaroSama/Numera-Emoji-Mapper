@@ -90,16 +90,22 @@ fn real_candidate_tree_accepts_rust_browser_worker_and_declarative_data() {
     for (file, text) in [
         ("runtime/src/main.rs", "fn main() {}"),
         ("tools/ci/src/main.rs", "fn main() {}"),
-        ("assets/panel-grid.js", "export const x = 1;"),
+        ("assets/src/panel-grid.ts", "const x: number = 1;"),
+        ("assets/panel-grid.js", "const x = 1;"),
+        ("assets/playwright.config.ts", "export default {};"),
         (
-            "assets/tests/page.spec.js",
+            "assets/tests/page.spec.ts",
             "import { test } from '@playwright/test';",
         ),
         ("assets/panel.html", "<!doctype html><main></main>"),
         ("assets/panel.css", "main { color: red; }"),
         (
-            "assets/panel-globals.d.ts",
+            "assets/src/panel-globals.d.ts",
             "interface Window { fixture: string; }",
+        ),
+        (
+            "assets/tests/test-globals.d.ts",
+            "interface Window { probe: number; }",
         ),
         (
             "worker/src/index.ts",
@@ -351,6 +357,7 @@ fn browser_and_worker_exceptions_do_not_allow_unrelated_first_party_javascript_o
         "runtime/src/logic.ts",
         "worker/scripts/admin.ts",
         "assets/backend.ts",
+        "assets/tests/stray.js",
     ] {
         tree.put(path, b"const x = 1;\n");
     }
@@ -360,7 +367,7 @@ fn browser_and_worker_exceptions_do_not_allow_unrelated_first_party_javascript_o
             .iter()
             .filter(|f| f.rule == "unclassified-artifact")
             .count(),
-        4
+        5
     );
 }
 #[test]

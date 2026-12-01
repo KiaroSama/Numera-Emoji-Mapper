@@ -54,7 +54,7 @@ Browser tests use the real Rust server and Chromium:
 npm ci --prefix assets
 npx --prefix assets playwright install chromium
 npm test --prefix assets
-node --test assets/tests/launcher-process.js
+node --test assets/tests/launcher-process.ts
 ```
 
 Run the separate Worker checks with its committed lockfile:
@@ -66,8 +66,14 @@ npm test --prefix worker
 npm run test:workerd --prefix worker
 ```
 
-For the panel's JavaScript type check, run
-`npx tsc -p ../assets/jsconfig.json --noEmit` from `worker/` after `npm ci`.
+To compile and type-check the TypeScript browser panel, gallery, and test
+sources from the repository root after `npm ci --prefix worker`:
+
+```sh
+npx --prefix worker tsc -p assets/tsconfig.panel.json
+npx --prefix worker tsc -p assets/tsconfig.gallery.json
+npx --prefix worker tsc -p assets/tsconfig.tests.json --noEmit
+```
 Use [browser test documentation](../assets/tests/README.md) for binary/browser
 selection. Missing Chromium is a failed prerequisite, not a successful skip.
 
