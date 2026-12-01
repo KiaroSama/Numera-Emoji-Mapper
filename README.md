@@ -6,19 +6,19 @@
 
 **Build Telegram premium custom-emoji packs from any collection of images.**
 
-[![GitHub Actions CI status on main](https://github.com/KiaroSama/Numera-Emoji-Mapper/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/KiaroSama/Numera-Emoji-Mapper/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
+[![GitHub Actions CI status on main](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Emoji-Mapper/ci.yml?branch=main&event=push&style=flat-square&color=166534)](https://github.com/KiaroSama/Numera-Emoji-Mapper/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
 [![GNU General Public License v3.0 or later](https://img.shields.io/github/license/KiaroSama/Numera-Emoji-Mapper?style=flat-square&color=2563eb)](LICENSE)
 [![Latest Git tag release](https://img.shields.io/github/v/tag/KiaroSama/Numera-Emoji-Mapper?style=flat-square&label=release&color=ea580c)](https://github.com/KiaroSama/Numera-Emoji-Mapper/tags)
-[![1516 preserved test identities across Rust and browser suites](https://img.shields.io/badge/tests-1516%20cases-0d9488)](tests/fixtures/migration/reference-cases.json)
+[![1516 preserved test identities across Rust and browser suites](https://img.shields.io/badge/tests-1516%20cases-0d9488)](#checks)
 [![Rust 1.100.1 toolchain measured via rustc](https://img.shields.io/badge/Rust-1.100.1-8b5cf6)](rust-toolchain.toml)
 [![Runs on Linux x64, Linux arm64, Windows x64, and Windows arm64](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%2064--bit-0891b2)](.github/workflows/release.yml)
-[![Prebuilt signed standalone archives](https://img.shields.io/badge/install-Prebuilt%20ZIP-4f46e5)](.github/workflows/release.yml)
+[![Prebuilt signed standalone archives](https://img.shields.io/badge/install-Prebuilt%20ZIP-4f46e5)](#install-a-ready-built-package)
 [![Signed with pinned RSA-3072 publisher key and Windows Authenticode](https://img.shields.io/badge/signing-RSA--3072%20%7C%20Authenticode-7c3aed)](docs/SIGNING.md)
 [![Complete operator guide in docs/GUIDE.md](https://img.shields.io/badge/docs-GUIDE-0284c7)](docs/GUIDE.md)
 [![Live GitHub repository size](https://img.shields.io/github/repo-size/KiaroSama/Numera-Emoji-Mapper?style=flat-square&color=ca8a04)](https://github.com/KiaroSama/Numera-Emoji-Mapper)
-[![Native Rust media codecs with embedded logo verification](https://img.shields.io/badge/media-native%20codecs-15803d)](runtime/Cargo.toml)
-[![FFmpeg and FFprobe for video custom emoji](https://img.shields.io/badge/video-FFmpeg-b45309)](docs/GUIDE.md)
-[![SQLite local catalog with WAL backup](https://img.shields.io/badge/catalog-SQLite-334155)](runtime/Cargo.toml)
+[![Native Rust media codecs with embedded logo verification](https://img.shields.io/badge/media-native%20codecs-15803d)](runtime/vendor/rlottie/NUMERA-SOURCE.md)
+[![FFmpeg and FFprobe for video custom emoji](https://img.shields.io/badge/video-FFmpeg-b45309)](#requirements)
+[![SQLite local catalog with WAL backup](https://img.shields.io/badge/catalog-SQLite-334155)](docs/guide-data-media.md)
 [![Cloudflare Worker announcement service in TypeScript](https://img.shields.io/badge/worker-Cloudflare%20TypeScript-c2410c)](worker/README.md)
 [![Support donations](https://img.shields.io/badge/Support-donations-d04a9a)](#donate)
 

@@ -50,7 +50,7 @@ body:
     attributes:
       label: Version (tag or commit)
       description: "`git describe --tags --always` in the project folder."
-      placeholder: e.g. v2.0.0 or 16e5a7b
+      placeholder: e.g. v3.6.0 or a commit SHA
     validations:
       required: true
   - type: input

@@ -49,6 +49,24 @@ normal run log, redacts configured credentials, and does not install tools or
 contact Telegram. `doctor --help` and invalid arguments are handled before
 configuration is loaded.
 
+For automation, `numera-emoji doctor --json` and `numera-emoji status --json`
+write a redacted JSON object to stdout with `"schema": 1` and no ANSI escape
+codes. Without `--json`, both commands keep their human-readable output.
+
+### `verify-release`: check a signed archive offline
+
+```text
+numera-emoji verify-release <archive> [--sig <path>] [--sha256 <path>] [--publisher-key <path>]
+```
+
+Verify the archive's SHA-256 digest and detached RSA-3072 signature before
+installing it. Supply `--sig` and `--sha256` if the sidecars are not beside the
+archive under their release filenames. Use `--publisher-key` only with a key
+obtained from a trusted source. The command exits 0 if both checks pass and
+nonzero otherwise. It does not download, install, or replace anything. See
+[release signing and verification](SIGNING.md) for the publisher fingerprint
+and the separate Windows Authenticode check.
+
 ### 12.1 `make-emoji-pngs`: image → 100×100 PNG
 
 | Flag | Default | Meaning |
@@ -281,7 +299,7 @@ it never performed:
 
 | Outcome | Meaning | Effect on the exit code |
 |---------|---------|-------------------------|
-| accepted | Telegram said the file is uploadable. |: |
+| accepted | Telegram said the file is uploadable. | (none) |
 | refused | Telegram rejected it; the message is printed. | exit 4 |
 | missing | The catalog row points at a file that is not on disk. | exit 4 |
 | not checked | The request never reached Telegram (transport). | exit 3 |
@@ -293,7 +311,7 @@ answering a lost connection with it sends someone editing artwork that was
 never the problem. It is not reported as an acceptance either: the old counter
 counted attempts, so a run in which every single check failed at the transport
 printed "all accepted" and exited 0. Exit 3 says the one true thing: the run
-did not finish asking. `tests/test_preflight_outcomes.py` pins each of the four.
+did not finish asking. The [native CLI regression](../runtime/tests/baseline_cli_status_support/publish_commands.rs) covers these outcomes.
 
 **Leaving a pack unfinished (`--new-set`).** Normally set *N+1* opens only when
 set *N* reaches `--per-set`, so a pack you want to stop early has no way
@@ -324,8 +342,16 @@ The subtle part is bookkeeping, not upload. The live count and the recorded key
 order used to be written to the *last* set's record, which is the same thing as
 the target only while you are filling the newest pack. Filling a middle one
 would have credited the upload to the wrong record: state describing a set the
-sticker never entered, which is exactly the drift `reconcile_set` exists to
-catch. Both now follow the pack actually being written to, and a test pins it.
+sticker never entered. Both now follow the pack actually being written to.
+
+Reconciliation compares the live set with the publication receipts stored in
+the catalog, including the ordered `custom_emoji_id` and `file_unique_id` pairs:
+
+| Verdict | Meaning |
+|---------|---------|
+| `verified_exact` | The live sticker identities and order match the recorded receipt. |
+| `drift_detected` | A sticker is missing, added, replaced, or out of order. Even an unchanged count can hide drift. |
+| `unverified_legacy` | No receipt exists for the set. The old record alone cannot prove a match or drift. |
 
 Only **included** (panel-selected), not-yet-uploaded, non-skipped items are
 published. Per-format sets, drift-proof resume, per-pack manifests.
@@ -397,8 +423,8 @@ run writes nothing.
 
 | Flag | Default | Meaning |
 |------|---------|---------|
-| `--refresh` |: | Read the live sets and rewrite `packs/`. |
-| `--check` |: | Is `packs/` still current? Exit 3 if not. Touches no network. |
+| `--refresh` | (none) | Read the live sets and rewrite `packs/`. |
+| `--check` | (none) | Is `packs/` still current? Exit 3 if not. Touches no network. |
 | `--family` | `all` | With `--refresh` only: `general` or `coins`. The other family's packs and id lookups in `index.json` are kept, with the input fingerprint they were built from. |
 
 Writes three files per set, named after it: `.json` to parse, `.md` to read, and
@@ -470,9 +496,9 @@ still be reordered, which would make every name in its folder wrong.
 
 | Flag | Default | Meaning |
 |------|---------|---------|
-| `--check` |: | Does the archive still describe the packs? Exit 3 if not. Local only, no network. |
-| `--sync` |: | Archive every FULL pack and regenerate its metadata from the live set. |
-| `--export PACK --zip PATH` |: | Copy one pack of the general family (its number or set name, full or not) into a zip, in slot order, named like the archive, with its `_manifest.md`. Moves and changes nothing. Refused while the roster is stale (run `pack_manifest --refresh`), and refused: nothing written: when any file of the pack cannot be found. Needs `COLLECTION_PACK_BASE` only. |
+| `--check` | (none) | Does the archive still describe the packs? Exit 3 if not. Local only, no network. |
+| `--sync` | (none) | Archive every FULL pack and regenerate its metadata from the live set. |
+| `--export PACK --zip PATH` | (none) | Copy one pack of the general family (its number or set name, full or not) into a zip, in slot order, named like the archive, with its `_manifest.md`. Moves and changes nothing. Refused while the roster is stale (run `pack_manifest --refresh`), and refused (nothing written) if any file in the pack is missing. Needs `COLLECTION_PACK_BASE` only. |
 
 `EMOJI_ARCHIVE_DIR` is the archive root and `COLLECTION_PACK_BASE` the pack
 family it follows; both are required, with no default. Each folder holds:
@@ -511,6 +537,7 @@ not yet published to `COLLECTION_PACK_BASE`. One line per item, each with the
 command that fixes it. Exit 0 when nothing is stale, 3 when something is;
 emoji waiting to be published are a to-do, not staleness. An archive whose
 `EMOJI_ARCHIVE_DIR` is unset is reported as not checked, never as current.
+Use `numera-emoji status --json` for redacted, ANSI-free `"schema": 1` output.
 
 ### 12.5f `audit-publication`: check publication state against the catalog
 
@@ -531,3 +558,19 @@ inspect. Use `--help` for command help.
 (currently `1`), `status` (`clean`, `findings`, or `unknown`), `base`,
 `data_dir`, `findings`, and `error`. The exit codes stay the same. Without this
 option, the command keeps its human-readable output.
+
+### Worker administration: read logs and sync bot commands
+
+```text
+numera-worker-admin logs [--limit N] [--level info|warn|error] [--bot general|coin] [--local]
+numera-worker-admin commands sync
+```
+
+`logs` runs a read-only query against the Worker's D1 log table and redacts its
+output. It shows the newest matching entries first, defaults to 25 rows, and
+accepts limits from 1 to 200. It uses the remote database unless you pass
+`--local`. Install the locked Worker dependencies before running it.
+
+`commands sync` updates the Telegram slash-command list for each configured
+bot to `/start`, `/help`, and `/menu`. It makes live Telegram requests and
+skips a bot whose token is absent. The command fails if neither bot is configured.

@@ -50,3 +50,7 @@ Git history, independent fixtures, configuration, operator data and diagnostics
 for unresolved failures. Four ready-built supported platform packages remain
 required; end users never compile Rust. Python may remain exclusively for
 external libraries, so this decision is not a claim of zero Python dependency.
+
+## Current runtime
+
+The local runtime no longer uses PyO3 or external Python packages. Native C/C++ codecs still ship behind the Rust application. See [ADR 0005](0005-standalone-rust-zero-python.md).

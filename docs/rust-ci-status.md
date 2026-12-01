@@ -12,10 +12,11 @@ Every push and pull request runs:
 - Native codecs, SQLite/locking, process death/recovery and offline package tests.
 - One Chromium job for all 156 panel browser/source cases, with actual discovery.
 - Worker TypeScript checks, Vitest, dependency advisories and dry-run packaging.
+- Rust and browser dependency advisory checks.
 - Rust security-tool regressions and the Gitleaks scan under its retained policy.
 
 CodeQL default setup should analyze **Rust**, **JavaScript/TypeScript** and
-**Actions**. Deselect **Python** after retiring its sources. GitHub stores this
+**Actions**. Python is no longer a first-party runtime language. GitHub stores this
 language selection in repository settings. After saving a configuration change,
 verify a new analysis against the PR's current head. See GitHub's [configuration
 guide](https://docs.github.com/en/enterprise-cloud@latest/code-security/how-tos/find-and-fix-code-vulnerabilities/manage-your-configuration/edit-default-setup).
@@ -29,8 +30,7 @@ exercises extracted offline installation, and uploads ZIP/checksum pairs. On
 reusable CI workflow, and the complete reusable Gitleaks workflow succeed for
 the same triggering revision. A failure, cancellation or missing acceptance
 job prevents signing and, transitively, publication. The release Gitleaks
-invocation explicitly scans tag pushes instead of inheriting the standalone
-workflow's non-default-branch push skip. The signing job applies Windows Authenticode signatures
+invocation scans tag pushes. The standalone Gitleaks workflow runs on every push, even if the security-tool regression job fails. The signing job applies Windows Authenticode signatures
 with RFC 3161 timestamps, sign every archive with the pinned RSA-3072 publisher
 key (`docs/SIGNING.md`), and verify tamper rejection. Only a version tag runs
 the `publish` job to sign `SHA256SUMS`, attest build provenance via

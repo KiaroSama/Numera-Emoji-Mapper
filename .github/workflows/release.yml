@@ -54,7 +54,7 @@ jobs:
       CARGO_BUILD_JOBS: "2"
       CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -68,7 +68,8 @@ jobs:
       - name: Select supported Rust toolchain
         shell: bash
         run: |
-          rustup default 1.100.1
+          rustup toolchain install
+          rustup show active-toolchain
           host="$(rustc -vV | awk '/^host: / {print $2}')"
           test "$host" = "${{ matrix.triple }}"
       - name: Cache Cargo dependency downloads
@@ -166,11 +167,11 @@ jobs:
           - platform: windows-arm64
             os: windows-11-arm
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: numera-emoji-bin-${{ matrix.platform }}
           path: bin
@@ -263,7 +264,7 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -272,7 +273,7 @@ jobs:
         run: |
           cargo_version="$(awk -F '"' '/^version = / {print $2; exit}' runtime/Cargo.toml)"
           test "$GITHUB_REF_NAME" = "v${cargo_version}"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: numera-emoji-mapper-signed-*
           path: dist
@@ -309,7 +310,7 @@ jobs:
           openssl dgst -sha256 -sign "$key" -out SHA256SUMS.sig SHA256SUMS
           openssl dgst -sha256 -verify publisher-key.pem -signature SHA256SUMS.sig SHA256SUMS
       - name: Attest build provenance for release archives
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             dist/*.zip

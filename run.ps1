@@ -25,6 +25,7 @@ $PSNativeCommandArgumentPassing = 'Standard'
 $PSNativeCommandUseErrorActionPreference = $false
 $PSStyle.OutputRendering = 'Ansi'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+try { [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false) } catch {}
 
 try { [Console]::Title = 'Numera Emoji Mapper' } catch {}
 
@@ -150,7 +151,8 @@ try {
     Write-Log INFO "exit code=$code"
 } catch {
     Write-LauncherConsole ERROR $failureMessage
-    Write-Log ERROR $failureMessage
+    $exception = $_.Exception
+    Write-Log ERROR "$failureMessage (exception=$($exception.GetType().FullName), hresult=0x$($exception.HResult.ToString('X8')))"
     $code = 1
 }
 
