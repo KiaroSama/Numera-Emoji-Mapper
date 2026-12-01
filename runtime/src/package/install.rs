@@ -334,8 +334,8 @@ mod tests {
         std::fs::create_dir(root.join(".locks")).unwrap();
         std::fs::write(root.join(".locks/canonical_map.lock"), b"").unwrap();
         std::fs::write(root.join("state_emoji_bot.json"), b"{}").unwrap();
-        let manifest = verify(&root).unwrap();
-        assert!(pristine(&root, &manifest).is_err());
+        verify(&root).unwrap();
+        assert!(pristine(&root).is_err());
     }
 
     #[test]

@@ -392,7 +392,7 @@ fn timeout_tool(args: &[String], root: &Path) {
             let mut stdout = std::io::stdout().lock();
             for &count in counts {
                 let mut frame = vec![0; 64 * 64 * 4];
-                for pixel in frame.chunks_exact_mut(4).take(count) {
+                for pixel in frame.as_chunks_mut::<4>().0.iter_mut().take(count) {
                     pixel[3] = 255;
                 }
                 stdout.write_all(&frame).unwrap();
