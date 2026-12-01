@@ -292,7 +292,9 @@ jobs:
         run: npm ci
 
       - name: Type-check
-        run: npm run typecheck
+        run: |
+          npm run typecheck
+          npm run typecheck:workerd
 
       # Worker requests are intercepted by the existing Vitest fixtures.
       - name: Unit tests (vitest)

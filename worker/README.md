@@ -357,7 +357,8 @@ request that never finishes. `test/publish-input.test.ts` covers each rule.
 ## Development
 
 ```bash
-npm run typecheck     # Worker and local workerd smoke test types
+npm run typecheck          # Worker TypeScript types
+npm run typecheck:workerd  # Local workerd smoke test types
 npm test              # Vitest suite, fetch stubbed
 npm run test:workerd  # Local workerd, D1 migrations, and loopback Bot API
 npm run dev           # wrangler dev
