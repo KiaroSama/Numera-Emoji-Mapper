@@ -59,7 +59,9 @@ pub fn stage(data: &Path, doc: &mut Value, name: &str) -> Result<(), String> {
     Ok(())
 }
 fn backup(data: &Path) -> Result<PathBuf, String> {
-    let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
+    let stamp = jiff::Timestamp::now()
+        .strftime("%Y%m%dT%H%M%SZ")
+        .to_string();
     let source = identity_survey::read(data)?;
     for attempt in 0..64 {
         let suffix = if attempt == 0 {

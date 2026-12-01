@@ -130,6 +130,13 @@ fn animation_frames(
     let mut frames = Vec::new();
     let mut previous_timestamp = 0i32;
     while unsafe { ffi::WebPAnimDecoderHasMoreFrames(decoder.0) } != 0 {
+        if !first_only
+            && (frames.len() >= limits.max_frames
+                || (frames.len() as u64 + 1).saturating_mul(frame_bytes as u64)
+                    > limits.max_decoded_bytes)
+        {
+            return Err(fail("animation exceeds frame allocation limits"));
+        }
         let mut pixels = ptr::null_mut();
         let mut timestamp = 0i32;
         if unsafe { ffi::WebPAnimDecoderGetNext(decoder.0, &mut pixels, &mut timestamp) } == 0

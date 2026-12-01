@@ -1,6 +1,6 @@
 //! Original logging, branding and test-double contract cases at their Rust boundaries.
 use numera_runtime as production;
-use production::{config::Config, logging, media_native_adapter::NativeMediaAdapter};
+use production::{config::Config, logging};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -14,6 +14,15 @@ mod baseline_catalog_support;
 #[path = "baseline_publication_support/mod.rs"]
 mod publication_support;
 use baseline_catalog_support::Scratch;
+
+#[path = "baseline_observability_support/branding.rs"]
+mod branding;
+#[path = "baseline_observability_support/codec_doubles.rs"]
+mod codec_doubles;
+use branding::{logo_source, prepare, prepared_path, publish_branded};
+use codec_doubles::{
+    CodecImplementations, codec_contract, implementations, missing_methods, wrong_arities,
+};
 
 fn config(root: &Path, values: &[(&str, &str)]) -> Config {
     let mut environment = BTreeMap::from([("NUMERA_EMOJI_MAPPER_NO_DOTENV".into(), "1".into())]);
@@ -249,33 +258,6 @@ fn tracked_file_secret_guard_uses_registered_values_and_redacted_locations() {
     assert!(!leaks.join("\n").contains(secret));
 }
 
-fn media(root: &Path) -> NativeMediaAdapter {
-    NativeMediaAdapter {
-        executable: env!("CARGO_BIN_EXE_numera-emoji").into(),
-        root: root.into(),
-        scratch: root.join("codec"),
-    }
-}
-fn logo_source(path: &Path, color: [u8; 4]) {
-    let mut image = image::RgbaImage::new(120, 120);
-    for y in 20..100 {
-        for x in 20..100 {
-            image.put_pixel(x, y, image::Rgba(color));
-        }
-    }
-    image.save(path).unwrap();
-}
-fn prepare(root: &Path, source: &Path) -> Result<Value, String> {
-    publication_support::runtime().block_on(production::brand_logo::prepare(
-        &media(root),
-        source,
-        root,
-        &config(root, &[]),
-    ))
-}
-fn prepared_path(value: &Value) -> &Path {
-    Path::new(value["file_path"].as_str().unwrap())
-}
 // tests.test_brand_logo.BrandLogoPrepare.test_static_logo_is_100x100_png
 #[test]
 fn static_logo_is_a_100_pixel_png() {
@@ -360,87 +342,6 @@ fn truncated_logo_cache_is_rendered_again() {
     );
 }
 
-fn publish_branded(
-    animated: bool,
-    enabled: bool,
-) -> (
-    publication_support::Fixture,
-    Value,
-    publication_support::Bot,
-) {
-    use publication_support::*;
-    let mut fixture = Fixture::empty();
-    if animated {
-        let mut cat = fixture.catalog();
-        let mut keys = vec![];
-        // The source case deliberately uses gzip-magic dummy artwork; blankness
-        // admission for animated uploads must remain optional evidence.
-        for i in 0..2 {
-            let path = fixture.data.join(format!("media/animated/a{i}.tgs"));
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            let mut bytes = vec![0x1f, 0x8b];
-            bytes.extend(vec![b'x'; 50 + i]);
-            std::fs::write(&path, bytes).unwrap();
-            let key =
-                production::codec_lottie_identity::fingerprint_typed(&path).unwrap()["content_key"]
-                    .as_str()
-                    .unwrap()
-                    .to_owned();
-            cat.insert(&json!({"content_key":key,"fmt":"animated","file_path":path,"emojis":["😀"],"keywords":[format!("a{i}")]}),UTC).unwrap();
-            cat.record_seen(&format!("UP-a{i}"), &key).unwrap();
-            keys.push(key);
-        }
-        fixture.keys = keys;
-    } else {
-        let mut keys = vec![];
-        let mut cat = fixture.catalog();
-        for i in 0..2 {
-            let path = fixture.data.join(format!("media/static/item{i}.png"));
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            logo_source(&path, [10, 20 * (i as u8 + 1), 200, 255]);
-            let key = key(&path);
-            cat.insert(&json!({"content_key":key,"fmt":"static","file_path":path,"emojis":["😀"],"keywords":[format!("item{i}")]}),UTC).unwrap();
-            cat.record_seen(&format!("UP-item{i}"), &key).unwrap();
-            keys.push(key);
-        }
-        fixture.keys = keys;
-    }
-    let bot = Bot::new(Model::ordinary());
-    let mut state = fixture.state();
-    let mut options = fixture.options();
-    if animated {
-        options.fmt = "animated".into();
-    }
-    if enabled {
-        let path = fixture.data.join("logo.png");
-        logo_source(&path, [0, 200, 0, 255]);
-        options.logo = Some(prepare(&fixture.root.0, &path).unwrap());
-    }
-    let mut catalog = fixture.catalog();
-    let rt = runtime();
-    let telegram = bot.telegram();
-    let adapter = media(&fixture.root.0);
-    let config = fixture.config(&[]);
-    let mut publisher = production::publication::Publisher {
-        tg: &telegram,
-        cat: &mut catalog,
-        media: &adapter,
-        data: fixture.data.clone(),
-        runtime: &rt,
-        config: Some(&config),
-    };
-    let result = production::publish_collection::publish(
-        &mut publisher,
-        &options,
-        &fixture.keys,
-        &mut state,
-    )
-    .unwrap();
-    drop(catalog);
-    assert_eq!(result["uploaded"], 2);
-    assert_eq!(result["failed"], 0);
-    (fixture, state, bot)
-}
 // tests.test_brand_logo.PublishFormatLogoFirst.test_logo_is_first_and_cids_offset
 #[test]
 fn logo_leads_and_catalog_ids_have_the_correct_offset() {
@@ -529,109 +430,6 @@ fn configuration_has_no_default_operator_logo_or_bot_allowlist() {
     assert!(config.brand_logo(false, None).is_err());
 }
 
-struct CodecImplementations(Vec<(PathBuf, Vec<(String, usize)>)>);
-impl<'ast> syn::visit::Visit<'ast> for CodecImplementations {
-    fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
-        if item
-            .trait_
-            .as_ref()
-            .is_some_and(|(path, _)| path.segments.last().unwrap().ident == "MediaCodec")
-        {
-            let methods = item
-                .items
-                .iter()
-                .filter_map(|item| {
-                    if let syn::ImplItem::Fn(method) = item {
-                        Some((method.sig.ident.to_string(), method.sig.inputs.len()))
-                    } else {
-                        None
-                    }
-                })
-                .collect();
-            self.0.push((PathBuf::new(), methods));
-        }
-        syn::visit::visit_item_impl(self, item);
-    }
-}
-fn rust_sources(root: &Path, result: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(root).unwrap() {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            rust_sources(&path, result);
-        } else if path.extension().is_some_and(|extension| extension == "rs") {
-            result.push(path);
-        }
-    }
-}
-fn implementations() -> CodecImplementations {
-    use syn::visit::Visit;
-    let runtime = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut sources = vec![];
-    rust_sources(&runtime.join("tests"), &mut sources);
-    rust_sources(&runtime.join("src"), &mut sources);
-    let mut out = CodecImplementations(vec![]);
-    for path in sources {
-        let tree = syn::parse_file(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        let start = out.0.len();
-        out.visit_file(&tree);
-        for implementation in &mut out.0[start..] {
-            implementation.0 = path.clone();
-        }
-    }
-    out
-}
-fn codec_contract() -> Vec<(String, usize, bool)> {
-    let source =
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/media_adapter.rs"))
-            .unwrap();
-    let tree = syn::parse_file(&source).unwrap();
-    let contract = tree
-        .items
-        .iter()
-        .find_map(|item| {
-            if let syn::Item::Trait(item) = item {
-                (item.ident == "MediaCodec").then_some(item)
-            } else {
-                None
-            }
-        })
-        .unwrap();
-    contract
-        .items
-        .iter()
-        .filter_map(|item| {
-            if let syn::TraitItem::Fn(method) = item {
-                Some((
-                    method.sig.ident.to_string(),
-                    method.sig.inputs.len(),
-                    method.default.is_none(),
-                ))
-            } else {
-                None
-            }
-        })
-        .collect()
-}
-fn missing_methods(methods: &[(String, usize)], contract: &[(String, usize, bool)]) -> Vec<String> {
-    contract
-        .iter()
-        .filter(|(name, _, required)| {
-            *required && !methods.iter().any(|(actual, _)| actual == name)
-        })
-        .map(|(name, _, _)| name.clone())
-        .collect()
-}
-fn wrong_arities(methods: &[(String, usize)], contract: &[(String, usize, bool)]) -> Vec<String> {
-    methods
-        .iter()
-        .filter(|(name, count)| {
-            contract
-                .iter()
-                .any(|(required, wanted, _)| required == name && wanted != count)
-        })
-        .map(|(name, _)| name.clone())
-        .collect()
-}
 // tests.test_fake_contracts.EveryFakeAcceptsTheRealCall.test_the_scan_finds_something
 #[test]
 fn actual_codec_double_scan_is_not_vacuous() {

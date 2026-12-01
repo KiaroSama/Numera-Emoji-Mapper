@@ -3,8 +3,24 @@ use crate::media_adapter::MediaCodec;
 use crate::media_native_adapter::NativeMediaAdapter;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
 use tokio::sync::{Mutex, Semaphore};
+
+static NEXT: AtomicU64 = AtomicU64::new(0);
+
+fn read_cached(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    match std::fs::symlink_metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Ok(meta) if meta.is_file() && meta.len() > 0 => {
+            std::fs::read(path).map(Some).map_err(|e| e.to_string())
+        }
+        Ok(_) => Err("preview cache entry is not a regular file".into()),
+        Err(e) => Err(e.to_string()),
+    }
+}
 
 pub struct Previews<M = NativeMediaAdapter> {
     adapter: M,
@@ -29,44 +45,7 @@ impl<M: MediaCodec> Previews<M> {
         still: bool,
         size: u64,
     ) -> Result<PathBuf, String> {
-        if key.contains('/')
-            || key.contains('\\')
-            || ![52, 72, 104].contains(&size)
-            || !(1..=30).contains(&fps)
-        {
-            return Err("invalid preview parameters".into());
-        }
-        let ext = source
-            .extension()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_lowercase();
-        if ext == "tgs" && size == 104 {
-            let legacy = self.cache.join(format!(
-                "{}@{}.webp",
-                key.replace(':', "_"),
-                if still {
-                    "still".into()
-                } else {
-                    fps.to_string()
-                }
-            ));
-            if legacy.is_file() {
-                return Ok(legacy);
-            }
-        }
-        let digest = Sha256::digest(key.as_bytes())
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>();
-        let tier = if still {
-            "still".into()
-        } else if ext == "webm" {
-            format!("v{fps}")
-        } else {
-            fps.to_string()
-        };
-        Ok(self.cache.join(format!("{digest}@{tier}-{size}.webp")))
+        destination_path(&self.cache, key, source, fps, still, size)
     }
     pub async fn warm(&self, view: &serde_json::Value, maximum_fps: u64) -> serde_json::Value {
         self.warm_selected(view, maximum_fps, None).await
@@ -136,59 +115,148 @@ impl<M: MediaCodec> Previews<M> {
         still: bool,
         size: u64,
     ) -> Result<Vec<u8>, String> {
-        let dest = self.destination(key, source, fps, still, size)?;
+        let (owned_key, owned_source) = (key.to_owned(), source.to_path_buf());
+        let cache = self.cache.clone();
+        let dest = tokio::task::spawn_blocking(move || {
+            destination_path(&cache, &owned_key, &owned_source, fps, still, size)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
         let ext = source
             .extension()
             .and_then(|s| s.to_str())
             .unwrap_or("")
             .to_lowercase();
-        if dest.is_file() {
-            return std::fs::read(dest).map_err(|e| e.to_string());
-        }
         let lock = {
-            self.locks
-                .lock()
-                .await
+            let mut locks = self.locks.lock().await;
+            locks.retain(|_, lock| Arc::strong_count(lock) > 1);
+            locks
                 .entry(dest.clone())
                 .or_insert_with(|| Arc::new(Mutex::new(())))
                 .clone()
         };
-        let _guard = lock.lock().await;
-        if dest.is_file() {
-            return std::fs::read(dest).map_err(|e| e.to_string());
-        }
-        if !source.is_file() || source.is_symlink() {
-            return Err("preview source must be a regular non-symlink file".into());
-        }
-        let _render = self
-            .renders
-            .acquire()
-            .await
-            .map_err(|_| "preview renderer stopped")?;
-        std::fs::create_dir_all(&self.cache).map_err(|e| e.to_string())?;
-        let tmp = dest.with_extension(format!("{}.tmp.webp", std::process::id()));
-        if tmp.exists() {
-            return Err("preview staging path is already occupied".into());
-        }
-        let staged = Staged(tmp);
-        let fmt = match ext.as_str() {
-            "tgs" => "animated",
-            "webm" => "video",
-            _ => "static",
-        };
-        self.adapter
-            .call(
-                serde_json::json!({"operation":"preview","source":source,"format":fmt,
+        let guard = lock.lock().await;
+        let result = async {
+            let (cached, staged) = {
+                let (dest, source, cache) =
+                    (dest.clone(), source.to_path_buf(), self.cache.clone());
+                tokio::task::spawn_blocking(move || -> Result<_, String> {
+                    if let Some(bytes) = read_cached(&dest)? {
+                        return Ok((Some(bytes), None));
+                    }
+                    if !std::fs::symlink_metadata(source).is_ok_and(|meta| meta.is_file()) {
+                        return Err("preview source must be a regular non-symlink file".into());
+                    }
+                    std::fs::create_dir_all(cache).map_err(|e| e.to_string())?;
+                    loop {
+                        let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
+                        let tmp = dest
+                            .with_extension(format!("{}-{sequence}.tmp.webp", std::process::id()));
+                        match std::fs::symlink_metadata(&tmp) {
+                            Ok(_) => continue,
+                            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                                return Ok((None, Some(Staged(tmp))));
+                            }
+                            Err(e) => return Err(e.to_string()),
+                        }
+                    }
+                })
+                .await
+                .map_err(|e| e.to_string())??
+            };
+            if let Some(bytes) = cached {
+                return Ok(bytes);
+            }
+            let staged = staged.ok_or("preview staging unavailable")?;
+            let _render = self
+                .renders
+                .acquire()
+                .await
+                .map_err(|_| "preview renderer stopped")?;
+            let fmt = match ext.as_str() {
+                "tgs" => "animated",
+                "webm" => "video",
+                _ => "static",
+            };
+            self.adapter
+                .call(
+                    serde_json::json!({"operation":"preview","source":source,"format":fmt,
             "key":key,"fps":fps,"size":size,"still":still,"output":staged.0}),
-            )
-            .await?;
-        let bytes = std::fs::read(&staged.0).map_err(|e| e.to_string())?;
-        if bytes.is_empty() {
-            return Err("empty preview renderer output".into());
+                )
+                .await?;
+            let published = dest.clone();
+            tokio::task::spawn_blocking(move || {
+                let bytes = read_cached(&staged.0)?
+                    .filter(|bytes| !bytes.is_empty())
+                    .ok_or("empty preview renderer output")?;
+                match crate::atomic::publish_new(&staged.0, &published) {
+                    Ok(()) => Ok(bytes),
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                        read_cached(&published)?
+                            .filter(|bytes| !bytes.is_empty())
+                            .ok_or_else(|| "preview cache winner is missing or empty".into())
+                    }
+                    Err(e) => Err(e.to_string()),
+                }
+            })
+            .await
+            .map_err(|e| e.to_string())?
         }
-        std::fs::rename(&staged.0, &dest).map_err(|e| e.to_string())?;
-        Ok(bytes)
+        .await;
+        drop(guard);
+        let mut locks = self.locks.lock().await;
+        if Arc::strong_count(&lock) == 2 {
+            locks.remove(&dest);
+        }
+        result
     }
+}
+fn destination_path(
+    cache: &Path,
+    key: &str,
+    source: &Path,
+    fps: u64,
+    still: bool,
+    size: u64,
+) -> Result<PathBuf, String> {
+    if key.contains('/')
+        || key.contains('\\')
+        || ![52, 72, 104].contains(&size)
+        || !(1..=30).contains(&fps)
+    {
+        return Err("invalid preview parameters".into());
+    }
+    let ext = source
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    if ext == "tgs" && size == 104 {
+        let legacy = cache.join(format!(
+            "{}@{}.webp",
+            key.replace(':', "_"),
+            if still {
+                "still".into()
+            } else {
+                fps.to_string()
+            }
+        ));
+        if legacy.is_file() {
+            return Ok(legacy);
+        }
+    }
+    let digest = Sha256::digest(key.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    let tier = if still {
+        "still".into()
+    } else if ext == "webm" {
+        format!("v{fps}")
+    } else {
+        fps.to_string()
+    };
+    Ok(cache.join(format!("{digest}@{tier}-{size}.webp")))
 }
 struct Staged(PathBuf);
 impl Drop for Staged {

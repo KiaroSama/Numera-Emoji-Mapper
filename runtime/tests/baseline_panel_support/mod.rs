@@ -59,6 +59,7 @@ pub fn assets(root: &Path) {
         "panel-actions.js",
         "panel-holding.js",
         "panel-draft.js",
+        "panel-filter.js",
         "logo-128.png",
     ] {
         std::fs::copy(
@@ -70,7 +71,7 @@ pub fn assets(root: &Path) {
 }
 pub fn script() -> String {
     [
-        "grid", "motion", "save", "drag", "actions", "holding", "draft",
+        "grid", "motion", "save", "drag", "actions", "holding", "draft", "filter",
     ]
     .map(|name| std::fs::read_to_string(project().join(format!("assets/panel-{name}.js"))).unwrap())
     .join("\n")

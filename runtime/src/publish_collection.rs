@@ -283,6 +283,14 @@ pub(crate) fn publish_checked<M: crate::media_adapter::MediaCodec>(
                 active = Some(i);
                 registered = true;
                 save(&path, state)?;
+                if let (false, Some(_), Ok(observed)) = (occupied, &options.logo, &result) {
+                    reconcile::save_publish_receipt(
+                        &publisher.data,
+                        &name,
+                        "__brand_logo__",
+                        observed,
+                    )?;
+                }
                 if occupied {
                     publisher.reconcile_checked(&mut state["sets"][i], &options.base)?;
                     state["in_flight"] = Value::Null;
@@ -489,6 +497,8 @@ fn record<M: crate::media_adapter::MediaCodec>(
     if recorded.iter().any(|k| k == key) {
         return Err("recorded upload already appears in this set".into());
     }
+    let name = text(&state["sets"][i], "name")?;
+    reconcile::save_publish_receipt(&publisher.data, name, key, out)?;
     publisher.cat.record_seen(fuid, key)?;
     publisher.cat.uploaded(&json!({"content_key":key,"custom_emoji_id":sticker.get("custom_emoji_id"),"base":base,"set_name":state["sets"][i]["name"]}),&logging::utc())?;
     recorded.push(key.into());

@@ -18,7 +18,7 @@ where
     W: FnMut(Duration),
 {
     if top > 10000 {
-        return Err("logo review exceeds10000-coin bounded limit".into());
+        return Err("logo review exceeds 10000-coin bounded limit".into());
     }
     let mut coins = Vec::new();
     for page in 1..=(top + 249) / 250 {

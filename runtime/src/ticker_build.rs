@@ -20,12 +20,6 @@ impl Drop for Scratch {
         }
     }
 }
-fn take(args: &[String], i: &mut usize) -> Result<String, String> {
-    *i += 1;
-    args.get(*i)
-        .cloned()
-        .ok_or("option requires a value".into())
-}
 fn notify<M: crate::media_adapter::MediaCodec>(
     publisher: &UploadEffect<'_, M>,
     config: &Config,
@@ -144,20 +138,23 @@ pub(crate) fn run_with_factories<M: crate::media_adapter::MediaCodec>(
     );
     let mut i = 0;
     while i < args.len() {
-        match args[i].as_str() {
-            "--base" => base = take(args, &mut i)?,
-            "--title" => title = take(args, &mut i)?,
-            "--source-dir" => source = take(args, &mut i)?.into(),
-            "--token-env" => token_key = take(args, &mut i)?,
-            "--emoji" => emoji = take(args, &mut i)?,
-            "--keywords" => keyword_path = take(args, &mut i)?,
-            "--state" => state_file = Some(take(args, &mut i)?.into()),
-            "--per-set" => cap = take(args, &mut i)?.parse().map_err(|_| "invalid cap")?,
-            "--limit" => limit = take(args, &mut i)?.parse().map_err(|_| "invalid limit")?,
-            "--start" => start = take(args, &mut i)?.parse().map_err(|_| "invalid start")?,
-            "--user-id" => owner = take(args, &mut i)?.parse().map_err(|_| "invalid user ID")?,
-            "--dry-run" => dry_run = true,
-            value => return Err(format!("unknown build-pack option: {value}")),
+        let raw = args[i].as_str();
+        let (option, inline_value) = crate::cli_args::split_flag(raw);
+        let take = |i: &mut usize| crate::cli_args::take_value(args, i, inline_value, "option");
+        match option {
+            "--base" => base = take(&mut i)?,
+            "--title" => title = take(&mut i)?,
+            "--source-dir" => source = take(&mut i)?.into(),
+            "--token-env" => token_key = take(&mut i)?,
+            "--emoji" => emoji = take(&mut i)?,
+            "--keywords" => keyword_path = take(&mut i)?,
+            "--state" => state_file = Some(take(&mut i)?.into()),
+            "--per-set" => cap = take(&mut i)?.parse().map_err(|_| "invalid cap")?,
+            "--limit" => limit = take(&mut i)?.parse().map_err(|_| "invalid limit")?,
+            "--start" => start = take(&mut i)?.parse().map_err(|_| "invalid start")?,
+            "--user-id" => owner = take(&mut i)?.parse().map_err(|_| "invalid user ID")?,
+            "--dry-run" if inline_value.is_none() => dry_run = true,
+            _ => return Err(format!("unknown build-pack option: {raw}")),
         }
         i += 1;
     }
@@ -254,7 +251,7 @@ pub(crate) fn run_with_factories<M: crate::media_adapter::MediaCodec>(
     }
     crate::collection_names::name_length(&base, &bot, "")?;
     let _family = crate::locks::Lease::acquire(
-        &config.root.join(".locks").join(format!("pack_{base}.lock")),
+        &crate::locks::pack_family_path(&config.root, &base),
         &crate::logging::utc(),
     )
     .map_err(|e| e.to_string())?;

@@ -77,75 +77,8 @@ fn poll_job_inventory<T>(
 }
 
 #[cfg(test)]
-mod job_settlement_tests {
-    use super::{complete_job_inventory, job_settled};
-
-    #[test]
-    fn zero_active_count_cannot_certify_a_still_unsignaled_pinned_process() {
-        assert!(!job_settled(0, [Ok(false)]).unwrap());
-        assert!(!job_settled(1, [Ok(true)]).unwrap());
-        assert!(job_settled(0, [Ok(true), Ok(true)]).unwrap());
-        assert!(job_settled(0, []).unwrap());
-        assert!(job_settled(0, [Ok(false), Err("unknown process signal".into())]).is_err());
-    }
-
-    #[test]
-    fn partial_job_inventory_is_retried_and_never_returned() {
-        for assigned in [1, 3] {
-            let mut queries = 0;
-            let complete = complete_job_inventory(8192, || {
-                queries += 1;
-                Ok(if queries == 1 {
-                    (assigned, 2, vec![10, 20])
-                } else {
-                    (2, 2, vec![20, 30])
-                })
-            })
-            .unwrap();
-            assert_eq!(queries, 2);
-            assert_eq!(complete, (2, vec![20, 30]));
-        }
-    }
-
-    #[test]
-    fn persistent_partial_job_inventory_is_bounded_and_reports_counts() {
-        let mut queries = 0;
-        let error = complete_job_inventory(8192, || {
-            queries += 1;
-            Ok((4, 3, ()))
-        })
-        .unwrap_err();
-        assert_eq!(queries, 8);
-        assert!(error.contains("assigned=4, listed=3, slots=8192, attempts=8"));
-    }
-
-    #[test]
-    fn job_inventory_bound_and_unknown_query_still_fail_closed() {
-        for (assigned, listed) in [(8193, 8192), (8192, 8193)] {
-            let mut queries = 0;
-            let error = complete_job_inventory(8192, || {
-                queries += 1;
-                Ok((assigned, listed, ()))
-            })
-            .unwrap_err();
-            assert_eq!(queries, 1);
-            assert!(error.contains("exceeds its bound"));
-            assert!(error.contains("slots=8192, attempts=1"));
-        }
-        let mut queries = 0;
-        let error = complete_job_inventory(8192, || {
-            queries += 1;
-            if queries == 1 {
-                Ok((2, 1, ()))
-            } else {
-                Err("cannot inspect inventory".into())
-            }
-        })
-        .unwrap_err();
-        assert_eq!(queries, 2);
-        assert_eq!(error, "cannot inspect inventory");
-    }
-}
+#[path = "../tests/process_owner_unit_support/job_settlement.rs"]
+mod job_settlement_tests;
 
 pub(crate) enum WaitOutcome {
     Finished(ExitStatus),
@@ -255,7 +188,7 @@ impl CleanupMonitor {
 
     fn check_deadline(&self, now: Instant) -> Result<(), String> {
         if now >= self.deadline {
-            Err("codec tree termination/reaping could not be verified within10s".into())
+            Err("codec tree termination/reaping could not be verified within 10s".into())
         } else {
             Ok(())
         }
@@ -608,125 +541,8 @@ mod platform;
 mod baseline_lifecycle;
 
 #[cfg(all(test, unix))]
-mod session_tests {
-    use super::Session;
-
-    #[test]
-    fn reap_gate_waits_for_terminal_root_then_enrolls_late_children_before_reaping() {
-        use std::cell::Cell;
-        let owner = Session::new(10);
-        owner
-            .admit(&[(10, [100, 0])], |_| Ok(Some([100, 0])))
-            .unwrap();
-        let exited = Cell::new(false);
-        assert!(
-            !owner
-                .before_reap(
-                    || {
-                        // Root can fork and exit immediately after this live observation.
-                        exited.set(true);
-                        Ok(false)
-                    },
-                    || panic!("a live root must not authorize a reap"),
-                )
-                .unwrap()
-        );
-        assert!(exited.get());
-        let sampled = Cell::new(false);
-        assert!(
-            owner
-                .before_reap(
-                    || Ok(exited.get()),
-                    || {
-                        assert!(!owner.is_reaped());
-                        owner.admit(&[(10, [100, 0]), (11, [101, 0])], |_| Ok(Some([100, 0])))?;
-                        sampled.set(true);
-                        Ok(())
-                    },
-                )
-                .unwrap()
-        );
-        assert!(sampled.get());
-        owner.root_reaped();
-        owner
-            .admit(&[(11, [101, 0])], |_| Ok(Some([101, 0])))
-            .unwrap();
-        assert!(
-            owner
-                .before_reap(
-                    || panic!("cached reaped status needs no root PID query"),
-                    || panic!("cached reaped status needs no enrollment"),
-                )
-                .unwrap()
-        );
-        let failed = Session::new(20);
-        assert!(
-            failed
-                .before_reap(|| Err("unknown root".into()), || Ok(()))
-                .is_err()
-        );
-        assert!(
-            failed
-                .before_reap(|| Ok(true), || Err("unknown cohort".into()))
-                .is_err()
-        );
-        assert!(!failed.is_reaped());
-    }
-
-    #[test]
-    fn cohort_admission_refuses_reused_or_unknown_identity_after_root_reaping() {
-        let owner = Session::new(10);
-        let first = [(10, [100, 0]), (11, [101, 0])];
-        owner
-            .admit(&first, |pid| {
-                Ok(first
-                    .iter()
-                    .find(|value| value.0 == pid)
-                    .map(|value| value.1))
-            })
-            .unwrap();
-        owner.root_reaped();
-        owner
-            .admit(&[(11, [101, 0]), (12, [102, 0])], |_| Ok(Some([101, 0])))
-            .unwrap();
-        let before = owner.known.lock().unwrap().clone();
-        assert!(
-            owner
-                .admit(&[(11, [999, 0])], |_| panic!(
-                    "no trusted anchor may be queried"
-                ))
-                .is_err()
-        );
-        assert!(
-            owner
-                .admit(&[(12, [102, 0])], |_| Err("permission denied".into()))
-                .is_err()
-        );
-        assert!(owner.admit(&[(12, [102, 0])], |_| Ok(None)).is_err());
-        assert!(
-            owner
-                .admit(&[(12, [102, 0])], |_| Ok(Some([999, 0])))
-                .is_err()
-        );
-        assert_eq!(
-            *owner.known.lock().unwrap(),
-            before,
-            "failed inspection must not enroll anything"
-        );
-        assert!(
-            owner
-                .admit(&[], |_| panic!("empty snapshot needs no signal"))
-                .is_ok()
-        );
-        let never_sampled = Session::new(10);
-        never_sampled.root_reaped();
-        assert!(
-            never_sampled
-                .admit(&[(10, [100, 0])], |_| panic!("reaped root cannot pin PID"))
-                .is_err()
-        );
-    }
-}
+#[path = "../tests/process_owner_unit_support/session.rs"]
+mod session_tests;
 
 #[cfg(target_os = "linux")]
 #[path = "process_owner_descendants.rs"]

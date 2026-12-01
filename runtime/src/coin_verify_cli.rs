@@ -58,39 +58,28 @@ fn run_with_family(
     let mut i = 0;
     while i < args.len() {
         let raw = args[i].as_str();
-        let (option, inline) = match raw.split_once('=') {
-            Some((k, v)) if k.starts_with("--") => (k, Some(v)),
-            _ => (raw, None),
-        };
+        let (option, inline) = crate::cli_args::split_flag(raw);
         match option {
             "--help" | "-h" if inline.is_none() => help = true,
             "--fix" if inline.is_none() => fix = true,
             "--emoji-dir" | "--token-env" | "--map" | "--state" | "--top" | "--threshold"
             | "--only" => {
-                let value = match inline {
-                    Some(v) => v,
-                    None => {
-                        i += 1;
-                        args.get(i)
-                            .map(String::as_str)
-                            .ok_or_else(|| format!("{option} requires a value"))?
-                    }
-                };
+                let value = crate::cli_args::take_value(args, &mut i, inline, option)?;
                 match option {
                     "--emoji-dir" => {
-                        files.images = config.path(value);
+                        files.images = config.path(&value);
                         images = true;
                     }
-                    "--token-env" => token_key = value.to_owned(),
-                    "--map" => files.map = config.path(value),
-                    "--state" => files.state = config.path(value),
+                    "--token-env" => token_key = value,
+                    "--map" => files.map = config.path(&value),
+                    "--state" => files.state = config.path(&value),
                     "--top" => top = value.parse().map_err(|_| "--top must be an integer")?,
                     "--threshold" => {
                         threshold = value
                             .parse()
                             .map_err(|_| "--threshold must be an integer")?
                     }
-                    _ => only = value.to_owned(),
+                    _ => only = value,
                 }
             }
             _ => return Err(format!("unknown coin-verify-logos option: {raw}")),
@@ -107,7 +96,7 @@ fn run_with_family(
         return Err("--emoji-dir is required".into());
     }
     if !(0..=10000).contains(&top) {
-        return Err("--top must be0..10000".into());
+        return Err("--top must be 0..10000".into());
     }
     crate::coin_provider_stage::physical(&files.images)?;
     if !files.images.is_dir() {

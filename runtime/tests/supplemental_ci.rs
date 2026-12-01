@@ -1,15 +1,27 @@
 //! Retained native CI policy tails; original application identities stay separate.
-use std::path::{Path, PathBuf};
-use syn::visit::Visit;
+use std::path::Path;
 
+#[path = "supplemental_ci_support/action_pins.rs"]
+mod action_pins;
+#[path = "supplemental_ci_support/logger.rs"]
+mod logger;
 #[path = "supplemental_ci_support/native_discovery.rs"]
 mod native_discovery;
+#[path = "supplemental_ci_support/release_policy.rs"]
+mod release_policy;
 #[path = "support/test_admission.rs"]
 mod test_admission;
 #[path = "supplemental_ci_support/windows_media.rs"]
 mod windows_media;
 
+#[path = "supplemental_ci_support/workflow_events.rs"]
+mod workflow_events;
+#[path = "supplemental_ci_support/workflow_steps.rs"]
+mod workflow_steps;
+
+use release_policy::release_acceptance;
 use windows_media::windows_media_prerequisites;
+use workflow_steps::{required_step_run, step_run};
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
@@ -53,230 +65,10 @@ fn private_namespace_profiles_follow_both_configured_rust_test_runners() {
     assert!(config.contains("[target.'cfg(unix)']"));
 }
 
-fn module_file(name: &str) -> PathBuf {
-    let directory = root().join("runtime/src");
-    let library =
-        syn::parse_file(&std::fs::read_to_string(directory.join("lib.rs")).unwrap()).unwrap();
-    let module = library
-        .items
-        .iter()
-        .find_map(|item| {
-            let syn::Item::Mod(module) = item else {
-                return None;
-            };
-            (module.ident == name).then_some(module)
-        })
-        .unwrap_or_else(|| panic!("missing actual production module {name}"));
-    for attr in &module.attrs {
-        if attr.path().is_ident("path") {
-            let syn::Meta::NameValue(value) = &attr.meta else {
-                panic!("invalid module path");
-            };
-            let syn::Expr::Lit(value) = &value.value else {
-                panic!("nonliteral module path");
-            };
-            let syn::Lit::Str(value) = &value.lit else {
-                panic!("nonstring module path");
-            };
-            return directory.join(value.value());
-        }
-    }
-    directory.join(format!("{name}.rs"))
-}
-
-#[derive(Default)]
-struct LoggerCalls {
-    opens: usize,
-    hooks: usize,
-}
-impl<'ast> Visit<'ast> for LoggerCalls {
-    fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
-        if let syn::Expr::Path(path) = call.func.as_ref() {
-            let names = path
-                .path
-                .segments
-                .iter()
-                .map(|part| part.ident.to_string())
-                .collect::<Vec<_>>();
-            if names.len() >= 2 && names[names.len() - 2..] == ["RunLog", "open"] {
-                self.opens += 1;
-            }
-        }
-        syn::visit::visit_expr_call(self, call);
-    }
-    fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
-        if call.method == "install_panic_hook" {
-            self.hooks += 1;
-        }
-        syn::visit::visit_expr_method_call(self, call);
-    }
-}
-fn logger_policy(source: &str) -> Result<(), &'static str> {
-    let parsed = syn::parse_file(source).map_err(|_| "invalid production Rust")?;
-    let functions = parsed
-        .items
-        .iter()
-        .filter_map(|item| match item {
-            syn::Item::Fn(function) if function.sig.ident == "run" => Some(function),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    let [function] = functions.as_slice() else {
-        return Err("expected one actual command entry");
-    };
-    let mut calls = LoggerCalls::default();
-    calls.visit_block(&function.block);
-    if calls.opens == 0 || calls.opens != calls.hooks {
-        return Err("every command log owner needs panic capture");
-    }
-    Ok(())
-}
-
 #[test]
 fn executable_log_owners_install_panic_capture_without_changing_extension_imports() {
-    for module in [
-        "entry",
-        "codec_worker",
-        "developer",
-        "tooling_doctor",
-        "tooling_menu_cli",
-    ] {
-        let source = std::fs::read_to_string(module_file(module)).unwrap();
-        logger_policy(&source).unwrap_or_else(|error| panic!("{module}: {error}"));
-        assert!(
-            logger_policy(&source.replace("log.install_panic_hook();", "")).is_err(),
-            "missing-hook negative must affect the actual entry"
-        );
-    }
-    let mut library = LoggerCalls::default();
-    library.visit_file(
-        &syn::parse_file(&std::fs::read_to_string(root().join("runtime/src/lib.rs")).unwrap())
-            .unwrap(),
-    );
-    assert_eq!(
-        library.hooks, 0,
-        "loading the production library must not replace a caller's panic hook"
-    );
-    assert!(logger_policy("fn run(){ let log=RunLog::open(); log.install_panic_hook(); }").is_ok());
-    assert!(
-        logger_policy("fn run(){ let log=RunLog::open(); /* log.install_panic_hook(); */ }")
-            .is_err()
-    );
-    assert!(logger_policy("fn run(){}").is_err());
+    logger::check_logger_policy();
 }
-
-// Migration worktree native CI input SHA256: 0b498289373e796ca3da5247a72082fee38d84c09f58fda818f514754e4db891.
-// Its security workflow assertions had already been adapted to Rust tools/ci.
-pub fn step_run(workflow: &str, name: &str) -> Result<String, &'static str> {
-    read_step(workflow, name, false)
-}
-
-fn required_step_run(workflow: &str, name: &str) -> Result<String, &'static str> {
-    read_step(workflow, name, true)
-}
-
-fn read_step(workflow: &str, name: &str, required: bool) -> Result<String, &'static str> {
-    let heading = format!("- name: {name}");
-    let lines = workflow.lines().collect::<Vec<_>>();
-    let starts = lines
-        .iter()
-        .enumerate()
-        .filter(|(_, line)| line.trim() == heading)
-        .map(|(index, _)| index)
-        .collect::<Vec<_>>();
-    if starts.len() != 1 {
-        return Err("CI step must exist exactly once");
-    }
-    let start = starts[0];
-    let indentation = lines[start].len() - lines[start].trim_start().len();
-    let end = (start + 1..lines.len())
-        .find(|index| {
-            let line = lines[*index];
-            !line.trim().is_empty()
-                && !line.trim().starts_with('#')
-                && line.len() - line.trim_start().len() <= indentation
-        })
-        .unwrap_or(lines.len());
-    let block = &lines[start + 1..end];
-    if required {
-        for line in block.iter().filter(|line| {
-            !line.trim().is_empty()
-                && !line.trim_start().starts_with('#')
-                && line.len() - line.trim_start().len() == indentation + 2
-        }) {
-            let (key, value) = line
-                .trim()
-                .split_once(':')
-                .ok_or("unsupported required-step metadata")?;
-            let key = key.trim().trim_matches(['\'', '"']);
-            match key {
-                "if" => return Err("required execution step must be unconditional"),
-                "continue-on-error" if value.split('#').next().unwrap().trim() == "false" => {}
-                "continue-on-error" => return Err("required execution failure must fail the job"),
-                "name" | "id" | "shell" | "working-directory" | "env" | "with"
-                | "timeout-minutes" | "run" | "uses" => {}
-                _ => return Err("unsupported required-step metadata"),
-            }
-        }
-    }
-    let run = block
-        .iter()
-        .position(|line| line.trim_start().starts_with("run:"))
-        .ok_or("CI step has no run command")?;
-    let line = block[run];
-    let value = line.trim_start().strip_prefix("run:").unwrap().trim();
-    if !matches!(value, "|" | ">-" | ">") {
-        return Ok(value.into());
-    }
-    let run_indent = line.len() - line.trim_start().len();
-    Ok(block[run + 1..]
-        .iter()
-        .take_while(|line| {
-            line.trim().is_empty() || line.len() - line.trim_start().len() > run_indent
-        })
-        .map(|line| line.trim())
-        .filter(|line| !line.starts_with('#'))
-        .collect::<Vec<_>>()
-        .join("\n"))
-}
-
-fn initiating_events(workflow: &str, expected: &[&str]) -> Result<(), &'static str> {
-    let lines = workflow.lines().collect::<Vec<_>>();
-    let start = lines
-        .iter()
-        .position(|line| *line == "on:")
-        .ok_or("missing events")?;
-    let mut events = Vec::new();
-    for line in &lines[start + 1..] {
-        if !line.trim().is_empty() && !line.starts_with(' ') && !line.starts_with('#') {
-            break;
-        }
-        if line.starts_with("  ") && !line.starts_with("   ") && !line.trim().starts_with('#') {
-            events.push(line.trim());
-        }
-    }
-    events.sort_unstable();
-    if events.as_slice() != expected {
-        return Err("workflow triggers must preserve their build, security or manual policy");
-    }
-    Ok(())
-}
-
-const BUILD_EVENTS: &[&str] = &["pull_request:", "push:", "workflow_dispatch:"];
-const REUSABLE_BUILD_EVENTS: &[&str] = &[
-    "pull_request:",
-    "push:",
-    "workflow_call:",
-    "workflow_dispatch:",
-];
-const MANUAL_EVENTS: &[&str] = &["workflow_dispatch:"];
-const SECURITY_EVENTS: &[&str] = &[
-    "pull_request:",
-    "push:",
-    "schedule:",
-    "workflow_call:",
-    "workflow_dispatch:",
-];
 
 #[test]
 fn secret_scan_triage_cannot_hide_future_matches_or_disclose_values() {
@@ -335,202 +127,14 @@ fn secret_scan_triage_cannot_hide_future_matches_or_disclose_values() {
 
 #[test]
 fn every_ci_and_package_workflow_requires_push_pull_request_and_manual_dispatch() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let mut count = 0;
-    for entry in std::fs::read_dir(root.join(".github/workflows")).unwrap() {
-        let path = entry.unwrap().path();
-        if matches!(
-            path.extension().and_then(|value| value.to_str()),
-            Some("yml" | "yaml")
-        ) {
-            let text = std::fs::read_to_string(&path).unwrap();
-            let name = path.file_name().and_then(|name| name.to_str());
-            let automatic = matches!(name, Some("ci.yml" | "release.yml"));
-            // The inherited security scan also runs on a schedule. Build and
-            // checkpoint workflows retain their existing, stricter event sets.
-            let expected = match name {
-                Some("ci.yml") => REUSABLE_BUILD_EVENTS,
-                Some("release.yml") => BUILD_EVENTS,
-                Some("gitleaks.yml") => SECURITY_EVENTS,
-                _ => MANUAL_EVENTS,
-            };
-            initiating_events(&text, expected)
-                .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-            if automatic {
-                assert!(
-                    text.lines().any(|line| {
-                        line.trim_start().starts_with("group:")
-                            && line.contains("github.event_name")
-                    }),
-                    "{}: push and pull-request runs must not cancel each other",
-                    path.display()
-                );
-            }
-            if name == Some("gitleaks.yml") {
-                assert!(
-                    text.lines().any(|line| {
-                        line.trim_start().starts_with("group:")
-                            && line.contains("github.ref")
-                            && line.contains("github.event_name")
-                    }),
-                    "security runs must retain event- and ref-scoped concurrency groups"
-                );
-            }
-            count += 1;
-        }
-    }
-    assert!(
-        count >= 4,
-        "workflow discovery must not silently match nothing"
-    );
-    let valid = "on:\n  push:\n  pull_request:\n  workflow_dispatch:\njobs:\n";
-    assert!(initiating_events(valid, BUILD_EVENTS).is_ok());
-    for event in ["push:", "pull_request:", "workflow_dispatch:"] {
-        assert!(
-            initiating_events(&valid.replace(&format!("  {event}\n"), ""), BUILD_EVENTS).is_err()
-        );
-    }
-    for event in [
-        "pull_request_target:",
-        "schedule:",
-        "workflow_run:",
-        "push:",
-    ] {
-        assert!(
-            initiating_events(
-                &valid.replace("jobs:", &format!("  {event}\njobs:")),
-                BUILD_EVENTS
-            )
-            .is_err()
-        );
-    }
-    assert!(
-        initiating_events(
-            "on:\n  # workflow_dispatch:\n  push:\njobs:\n",
-            BUILD_EVENTS
-        )
-        .is_err()
-    );
-    let reusable = valid.replace("jobs:", "  workflow_call:\njobs:");
-    assert!(initiating_events(&reusable, REUSABLE_BUILD_EVENTS).is_ok());
-    assert!(initiating_events(valid, REUSABLE_BUILD_EVENTS).is_err());
-    assert!(initiating_events(&reusable, BUILD_EVENTS).is_err());
-    for event in ["pull_request_target:", "workflow_run:", "workflow_call:"] {
-        assert!(
-            initiating_events(
-                &reusable.replace("jobs:", &format!("  {event}\njobs:")),
-                REUSABLE_BUILD_EVENTS
-            )
-            .is_err()
-        );
-    }
-    let security = reusable.replace("jobs:", "  schedule:\n    - cron: '21 4 * * 4'\njobs:");
-    assert!(initiating_events(&security, SECURITY_EVENTS).is_ok());
-    assert!(initiating_events(&security, BUILD_EVENTS).is_err());
-    assert!(initiating_events(valid, SECURITY_EVENTS).is_err());
-    for event in SECURITY_EVENTS {
-        assert!(
-            initiating_events(
-                &security.replace(&format!("  {event}\n"), ""),
-                SECURITY_EVENTS
-            )
-            .is_err()
-        );
-    }
-    for event in ["pull_request_target:", "workflow_run:", "schedule:"] {
-        assert!(
-            initiating_events(
-                &security.replace("jobs:", &format!("  {event}\njobs:")),
-                SECURITY_EVENTS
-            )
-            .is_err()
-        );
-    }
-}
-
-fn release_acceptance(workflow: &str) -> Result<(), &'static str> {
-    for (name, field, expected) in [
-        ("acceptance", "uses", "./.github/workflows/ci.yml"),
-        (
-            "secret-acceptance",
-            "uses",
-            "./.github/workflows/gitleaks.yml",
-        ),
-        (
-            "signing",
-            "needs",
-            "[package, acceptance, secret-acceptance]",
-        ),
-        ("publish", "needs", "signing"),
-    ] {
-        let heading = format!("\n  {name}:\n");
-        let (_, remaining) = workflow.split_once(&heading).ok_or("missing release job")?;
-        let block = remaining
-            .lines()
-            .take_while(|line| {
-                line.trim().is_empty() || !line.starts_with("  ") || line.starts_with("   ")
-            })
-            .collect::<Vec<_>>();
-        let property = format!("    {field}: {expected}");
-        if block.iter().filter(|line| **line == property).count() != 1 {
-            return Err("release job lost its required acceptance dependency");
-        }
-        if block
-            .iter()
-            .any(|line| line.trim_start().starts_with("continue-on-error:"))
-        {
-            return Err("release acceptance failures must block signing and publication");
-        }
-        // Pin the reviewed conditions: any explicit status function suppresses
-        // GitHub's implicit success() dependency check. A partial token scan
-        // cannot safely validate folded or continued YAML expressions.
-        let expected_condition = if name == "publish" {
-            "    if: startsWith(github.ref, 'refs/tags/v')"
-        } else {
-            "    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))"
-        };
-        let mut conditions = block
-            .iter()
-            .enumerate()
-            .filter(|(_, line)| line.starts_with("    if:"));
-        let (index, condition) = conditions.next().ok_or("missing release job condition")?;
-        let has_continuation = block
-            .iter()
-            .skip(index + 1)
-            .find(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
-            .is_some_and(|line| line.starts_with("     "));
-        if *condition != expected_condition || conditions.next().is_some() || has_continuation {
-            return Err("release jobs require the reviewed single-line success-gated condition");
-        }
-        if field == "uses" && !block.contains(&"      release_acceptance: true") {
-            return Err("reused workflow must enforce release acceptance");
-        }
-    }
-    Ok(())
+    workflow_events::check_workflow_events();
 }
 
 #[test]
 fn signing_and_publication_require_complete_ci_and_secret_acceptance() {
     let release = include_str!("../../.github/workflows/release.yml");
     assert!(release_acceptance(release).is_ok());
-    for (old, new) in [
-        (
-            "needs: [package, acceptance, secret-acceptance]",
-            "needs: package",
-        ),
-        ("needs: signing", "needs: package"),
-        (
-            "./.github/workflows/ci.yml",
-            "./.github/workflows/release.yml",
-        ),
-        ("release_acceptance: true", "release_acceptance: false"),
-        ("  signing:\n", "  signing:\n    continue-on-error: true\n"),
-    ] {
-        assert!(
-            release_acceptance(&release.replace(old, new)).is_err(),
-            "{old}"
-        );
-    }
+    release_policy::check_dependencies(release);
     let security = include_str!("../../.github/workflows/gitleaks.yml");
     let (_, scan) = security.split_once("\n  gitleaks:\n").unwrap();
     let (header, _) = scan.split_once("\n    steps:\n").unwrap();
@@ -554,26 +158,7 @@ fn signing_and_publication_require_complete_ci_and_secret_acceptance() {
 
 #[test]
 fn release_acceptance_rejects_status_overrides_in_valid_job_conditions() {
-    let release = include_str!("../../.github/workflows/release.yml");
-    let release_condition = "    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))";
-    let publish_condition = "    if: startsWith(github.ref, 'refs/tags/v')";
-    for original in [release_condition, publish_condition] {
-        assert!(release.contains(original));
-        for replacement in [
-            "    if: ${{ !cancelled() }}".to_owned(),
-            "    if: ${{ failure() }}".to_owned(),
-            "    if: >-\n      ${{ always() }}".to_owned(),
-            format!("{original}\n      || always()"),
-        ] {
-            // Replace the existing condition, producing a valid YAML job rather
-            // than an invalid duplicate-key fixture that GitHub already refuses.
-            let changed = release.replace(original, &replacement);
-            assert!(
-                release_acceptance(&changed).is_err(),
-                "release condition accepted an unsafe status override: {replacement}"
-            );
-        }
-    }
+    release_policy::check_job_conditions(include_str!("../../.github/workflows/release.yml"));
 }
 
 #[test]
@@ -611,12 +196,12 @@ fn standalone_runtime_builds_and_packages_on_every_retained_platform_without_pyt
     assert!(
         compiler
             .lines()
-            .any(|line| line == "rustup default 1.100.1")
+            .any(|line| line == "rustup show active-toolchain")
     );
     assert!(
         compiler
             .lines()
-            .any(|line| line == "rustup component add rustfmt clippy --toolchain 1.100.1")
+            .any(|line| line == "rustup component add rustfmt clippy")
     );
     assert!(
         production.find("name: Select Rust compiler").unwrap()

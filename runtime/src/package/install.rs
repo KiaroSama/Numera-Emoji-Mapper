@@ -108,6 +108,16 @@ pub fn verify(root: &Path) -> Result<Value, String> {
             .file_name()
             .and_then(|value| value.to_str())
             .ok_or("Package member is not UTF-8")?;
+        if matches!(name, ".locks" | "state_emoji_bot.json") {
+            reject_links(&path)?;
+            let metadata = std::fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+            if (name == ".locks" && metadata.is_dir())
+                || (name == "state_emoji_bot.json" && metadata.is_file())
+            {
+                continue;
+            }
+            return Err(format!("Unexpected runtime member type: {name}"));
+        }
         if matches!(
             name,
             "logs"
@@ -311,9 +321,26 @@ mod tests {
         .unwrap();
     }
 
+    fn scratch_parent() -> PathBuf {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        crate::tooling_environment::confined_directory(root, "logs/tmp", true).unwrap()
+    }
+
+    #[test]
+    fn verification_accepts_runtime_state_but_reinstall_does_not() {
+        let scratch = stage(&scratch_parent(), "numera-install-runtime-state").unwrap();
+        let root = scratch.0.join("package");
+        package_fixture(&root);
+        std::fs::create_dir(root.join(".locks")).unwrap();
+        std::fs::write(root.join(".locks/canonical_map.lock"), b"").unwrap();
+        std::fs::write(root.join("state_emoji_bot.json"), b"{}").unwrap();
+        let manifest = verify(&root).unwrap();
+        assert!(pristine(&root, &manifest).is_err());
+    }
+
     #[test]
     fn operator_writes_during_staging_restore_the_previous_installation() {
-        let parent = std::env::temp_dir().canonicalize().unwrap();
+        let parent = scratch_parent();
         let scratch = stage(&parent, "numera-install-race").unwrap();
         let source = scratch.0.join("package");
         package_fixture(&source);

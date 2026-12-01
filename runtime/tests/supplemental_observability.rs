@@ -441,7 +441,7 @@ fn distinct_utf8_utc_files_redact_before_writing_and_close_after_drop() {
         assert!(line.ends_with(&format!(" run={run_id}")));
         assert!(line.starts_with('['));
         let timestamp = line.split_once(']').unwrap().0.trim_start_matches('[');
-        chrono::NaiveDateTime::parse_from_str(timestamp, "%Y-%m-%d %H:%M:%S UTC").unwrap();
+        jiff::civil::DateTime::strptime("%Y-%m-%d %H:%M:%S UTC", timestamp).unwrap();
     }
     let name = first_path.file_name().unwrap().to_str().unwrap();
     assert!(

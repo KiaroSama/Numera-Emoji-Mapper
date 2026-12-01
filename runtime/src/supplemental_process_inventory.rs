@@ -179,7 +179,7 @@ fn pending_cleanup_requires_a_complete_inventory_before_the_original_deadline() 
             .unwrap_err();
         assert_eq!(
             error,
-            "codec tree termination/reaping could not be verified within10s"
+            "codec tree termination/reaping could not be verified within 10s"
         );
     }
 }

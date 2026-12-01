@@ -83,7 +83,6 @@ impl Lease {
     /// Refresh diagnostic modification time; ownership remains solely the OS lease.
     pub fn heartbeat(&self) -> io::Result<()> {
         self.file
-            .try_clone()?
             .set_times(std::fs::FileTimes::new().set_modified(std::time::SystemTime::now()))
     }
     pub fn clone_file(&self) -> io::Result<File> {
@@ -133,7 +132,7 @@ impl Lease {
             if record.len() > 512 {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
-                    "lock record exceeds512bytes",
+                    "lock record exceeds 512 bytes",
                 ));
             }
             let mut padded = vec![b' '; 512];

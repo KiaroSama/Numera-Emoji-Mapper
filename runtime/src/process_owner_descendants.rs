@@ -7,27 +7,23 @@ use std::sync::atomic::{AtomicBool, Ordering};
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 const MAX_PROCESSES: usize = 65_536;
 
-// Linux GNU LP64 (x86_64 and aarch64) process descendant ownership via libc.
-unsafe extern "C" {
-    fn prctl(option: i32, ...) -> i32;
-    fn pidfd_open(pid: i32, flags: u32) -> i32;
-    fn pidfd_send_signal(fd: i32, signal: i32, info: *const std::ffi::c_void, flags: u32) -> i32;
-    fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
-    fn waitid(kind: i32, id: u32, info: *const std::ffi::c_void, options: i32) -> i32;
-}
-
 fn no_children() -> Result<bool, String> {
-    // Linux glibc siginfo_t is128 bytes; u64 storage also supplies its required alignment.
-    let mut info = [0_u64; 16];
-    // SAFETY: writable128-byte aligned buffer, P_ALL0, WEXITED4|WNOHANG1|WNOWAIT.
-    // Never consume a wait status: std Child alone owns the root's status.
-    let result = unsafe { waitid(0, 0, info.as_mut_ptr().cast(), 4 | 1 | 0x0100_0000) };
+    let mut info = std::mem::MaybeUninit::<libc::siginfo_t>::uninit();
+    // SAFETY: libc supplies the output layout; WNOWAIT preserves the std Child root status.
+    let result = unsafe {
+        libc::waitid(
+            libc::P_ALL,
+            0,
+            info.as_mut_ptr(),
+            libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+        )
+    };
     if result == 0 {
         return Ok(false);
     }
     match std::io::Error::last_os_error().raw_os_error() {
-        Some(10) => Ok(true), // ECHILD proves absence; a /proc snapshot alone cannot.
-        Some(4) => Ok(false), // EINTR is not absence.
+        Some(libc::ECHILD) => Ok(true), // ECHILD proves absence; a /proc snapshot alone cannot.
+        Some(libc::EINTR) => Ok(false), // EINTR is not absence.
         _ => Err("cannot verify kernel test-child absence".into()),
     }
 }
@@ -53,7 +49,7 @@ fn snapshot() -> Result<Vec<Member>, String> {
         if let Some(value) = member(pid)? {
             values.push(value);
             if values.len() > MAX_PROCESSES {
-                return Err("test descendant accounting exceeds65536 processes".into());
+                return Err("test descendant accounting exceeds 65536 processes".into());
             }
         }
     }
@@ -99,8 +95,8 @@ impl Descendants {
             let mut previous = 0_i32;
             // SAFETY: live int output, admitted LP64 ABI; glibc reads all four ulong arguments.
             if unsafe {
-                prctl(
-                    37,
+                libc::prctl(
+                    libc::PR_GET_CHILD_SUBREAPER,
                     (&mut previous as *mut i32) as std::ffi::c_ulong,
                     0 as std::ffi::c_ulong,
                     0 as std::ffi::c_ulong,
@@ -112,20 +108,30 @@ impl Descendants {
             }
             // Probe the kernel capability before any child can require descriptor-based rescue.
             // SAFETY: current process is alive; flags0 opens only its close-on-exec identity.
-            let probe = unsafe { pidfd_open(parent, 0) };
+            let probe =
+                unsafe { libc::syscall(libc::SYS_pidfd_open, parent, 0_u32) as libc::c_int };
             if probe < 0 {
                 return Err("Linux test runner requires pidfd support".into());
             }
             // SAFETY: successful pidfd_open transfers one fresh descriptor.
             let probe = unsafe { OwnedFd::from_raw_fd(probe) };
             // SAFETY: signal0 checks permission/support without delivering a signal.
-            if unsafe { pidfd_send_signal(probe.as_raw_fd(), 0, std::ptr::null(), 0) } != 0 {
+            if unsafe {
+                libc::syscall(
+                    libc::SYS_pidfd_send_signal,
+                    probe.as_raw_fd(),
+                    0_i32,
+                    std::ptr::null::<libc::siginfo_t>(),
+                    0_u32,
+                )
+            } != 0
+            {
                 return Err("Linux test runner requires pidfd signaling support".into());
             }
             // SAFETY: fixed option36 and four explicit unsigned-long arguments, no pointers.
             if unsafe {
-                prctl(
-                    36,
+                libc::prctl(
+                    libc::PR_SET_CHILD_SUBREAPER,
                     1 as std::ffi::c_ulong,
                     0 as std::ffi::c_ulong,
                     0 as std::ffi::c_ulong,
@@ -180,9 +186,10 @@ impl Descendants {
         {
             // Direct children cannot be PID-recycled while this dedicated parent holds wait ownership.
             // SAFETY: positive inspected child PID; flags0 requests a close-on-exec process descriptor.
-            let raw = unsafe { pidfd_open(expected.pid, 0) };
+            let raw =
+                unsafe { libc::syscall(libc::SYS_pidfd_open, expected.pid, 0_u32) as libc::c_int };
             if raw < 0 {
-                if std::io::Error::last_os_error().raw_os_error() == Some(3) {
+                if std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH) {
                     continue;
                 }
                 return Err("cannot pin Linux test descendant".into());
@@ -197,8 +204,16 @@ impl Descendants {
             }
             if current.live {
                 // SAFETY: stable process descriptor, SIGKILL9, no caller-supplied siginfo or flags.
-                if unsafe { pidfd_send_signal(descriptor.as_raw_fd(), 9, std::ptr::null(), 0) } != 0
-                    && std::io::Error::last_os_error().raw_os_error() != Some(3)
+                if unsafe {
+                    libc::syscall(
+                        libc::SYS_pidfd_send_signal,
+                        descriptor.as_raw_fd(),
+                        libc::SIGKILL,
+                        std::ptr::null::<libc::siginfo_t>(),
+                        0_u32,
+                    )
+                } != 0
+                    && std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
                 {
                     return Err("cannot terminate pinned test descendant".into());
                 }
@@ -206,8 +221,9 @@ impl Descendants {
             if current.pid != root || self.root_reaped.load(Ordering::SeqCst) {
                 let mut status = 0_i32;
                 // SAFETY: only this exact adopted child is reaped, never the std Child root or -1.
-                let result = unsafe { waitpid(current.pid, &mut status, 1) };
-                if result < 0 && std::io::Error::last_os_error().raw_os_error() != Some(4) {
+                let result = unsafe { libc::waitpid(current.pid, &mut status, libc::WNOHANG) };
+                if result < 0 && std::io::Error::last_os_error().raw_os_error() != Some(libc::EINTR)
+                {
                     return Err("cannot reap adopted test descendant".into());
                 }
             }
@@ -222,8 +238,8 @@ impl Descendants {
         if !self.restored.load(Ordering::SeqCst) {
             // SAFETY: restore only the process-local attribute observed before this sole child cohort.
             if unsafe {
-                prctl(
-                    36,
+                libc::prctl(
+                    libc::PR_SET_CHILD_SUBREAPER,
                     self.previous as std::ffi::c_ulong,
                     0 as std::ffi::c_ulong,
                     0 as std::ffi::c_ulong,

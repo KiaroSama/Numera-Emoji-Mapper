@@ -1,4 +1,5 @@
 // Compile the pinned renderer and embed approved Windows binary icon/metadata; no Python is used.
+#[cfg(windows)]
 fn msvc_compiler_metadata(target: &str) {
     if !target.ends_with("-windows-msvc") {
         return;
@@ -118,6 +119,7 @@ fn main() {
 
     println!("cargo:rerun-if-changed=vendor/rlottie");
     let target = std::env::var("TARGET").expect("Cargo target");
+    #[cfg(windows)]
     msvc_compiler_metadata(&target);
     embed_windows_resources(&target);
     let mut config = cmake::Config::new("vendor/rlottie");

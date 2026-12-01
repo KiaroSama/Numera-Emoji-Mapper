@@ -1,6 +1,7 @@
 use super::{
-    ARCHIVE_LIMIT, ARCHIVE_SHA256, CAPTURE_LIMIT, DOWNLOAD_URL, FULL_SCOPE, Finding, Identity,
-    LOG_OPTIONS, PR_SCOPE, REPORT_LIMIT, Result, VERSION, partition_findings, summary, valid_sha,
+    ARCHIVE_LIMIT, Archive, CAPTURE_LIMIT, FULL_SCOPE, Finding, Identity, LOG_OPTIONS, PR_SCOPE,
+    RELEASE_DOWNLOADS, REPORT_LIMIT, Result, VERSION, archive_for, partition_findings, summary,
+    valid_sha,
 };
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
@@ -13,6 +14,35 @@ pub(super) struct Captured {
     pub(super) status: ExitStatus,
     pub(super) stdout: Vec<u8>,
     pub(super) stderr: Vec<u8>,
+}
+
+#[cfg(unix)]
+fn exited_unreaped(pid: u32) -> std::io::Result<bool> {
+    loop {
+        // SAFETY: waitid initializes the zeroed status record and observes only this child.
+        let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+        let result = unsafe {
+            libc::waitid(
+                libc::P_PID,
+                pid,
+                &mut info,
+                libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+            )
+        };
+        if result == 0 {
+            return Ok(unsafe { info.si_pid() } != 0);
+        }
+        let error = std::io::Error::last_os_error();
+        if error.kind() != std::io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+    }
+}
+
+#[cfg(unix)]
+fn terminate_group(pid: u32) {
+    // SAFETY: spawn created this child's group, and the group leader has not been reaped.
+    unsafe { libc::kill(-(pid as i32), libc::SIGKILL) };
 }
 
 pub(super) fn bounded(
@@ -46,35 +76,35 @@ pub(super) fn bounded(
         .map_err(|_| "A verified child could not start.")?;
     let started = Instant::now();
     let status = loop {
-        let state = child.try_wait();
+        const FAILURE: &str = "A verified child exceeded its bounds or could not complete; no clean result was recorded.";
+        #[cfg(unix)]
+        let state = exited_unreaped(child.id()).map_err(|_| FAILURE)?;
+        #[cfg(not(unix))]
+        let state = child.try_wait().map_err(|_| FAILURE)?;
         let oversized = [stdout.path(), stderr.path()].iter().any(|path| {
             fs::metadata(path)
                 .map(|meta| meta.len() > CAPTURE_LIMIT)
                 .unwrap_or(true)
         });
-        if oversized || started.elapsed() > timeout || state.is_err() {
+        if oversized || started.elapsed() > timeout {
             #[cfg(unix)]
-            // SAFETY: spawn created this child's new process group; never target ours.
-            unsafe {
-                libc::kill(-(child.id() as i32), libc::SIGKILL);
-            }
+            terminate_group(child.id());
             let _ = child.kill();
             let _ = child.wait();
-            return Err(
-                "A verified child exceeded its bounds or could not complete; no clean result was recorded.",
-            );
+            return Err(FAILURE);
         }
-        if let Some(status) = state.map_err(|_| "A verified child could not complete.")? {
+        #[cfg(unix)]
+        if state {
+            // Keep the leader's PID reserved until all its descendants are signaled.
+            terminate_group(child.id());
+            break child.wait().map_err(|_| FAILURE)?;
+        }
+        #[cfg(not(unix))]
+        if let Some(status) = state {
             break status;
         }
         std::thread::sleep(Duration::from_millis(20));
     };
-    #[cfg(unix)]
-    // Reclaim descendants even if their launcher exited without waiting for them.
-    // SAFETY: only this child's independently created process group is addressed.
-    unsafe {
-        libc::kill(-(child.id() as i32), libc::SIGKILL);
-    }
     Ok(Captured {
         status,
         stdout: read_limited(stdout.path(), CAPTURE_LIMIT)?,
@@ -149,7 +179,7 @@ pub(super) fn find_git() -> Result<PathBuf> {
     std::env::var_os("PATH")
         .into_iter()
         .flat_map(|path| std::env::split_paths(&path).collect::<Vec<_>>())
-        .map(|directory| directory.join("git"))
+        .map(|directory| directory.join(format!("git{}", std::env::consts::EXE_SUFFIX)))
         .find(|path| path.is_file())
         .and_then(|path| path.canonicalize().ok())
         .ok_or("The Git executable is unavailable.")
@@ -172,7 +202,7 @@ fn read_limited(path: &Path, limit: u64) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn download_archive() -> Result<Vec<u8>> {
+fn download_archive(pinned: Archive) -> Result<Vec<u8>> {
     let client = reqwest::blocking::Client::builder()
         .https_only(true)
         .timeout(Duration::from_secs(60))
@@ -181,7 +211,10 @@ fn download_archive() -> Result<Vec<u8>> {
         .map_err(|_| "Could not initialize the HTTPS scanner download.")?;
     let mut archive = Vec::new();
     client
-        .get(DOWNLOAD_URL)
+        .get(format!(
+            "{RELEASE_DOWNLOADS}/v{VERSION}/gitleaks_{VERSION}_{}",
+            pinned.suffix
+        ))
         .send()
         .and_then(reqwest::blocking::Response::error_for_status)
         .map_err(|_| "The pinned scanner download failed.")?
@@ -191,16 +224,16 @@ fn download_archive() -> Result<Vec<u8>> {
     if archive.len() as u64 > ARCHIVE_LIMIT {
         return Err("The pinned scanner archive exceeds its size bound.");
     }
-    verify_archive(&archive)?;
+    verify_archive(&archive, pinned.sha256)?;
     Ok(archive)
 }
 
-pub(super) fn verify_archive(archive: &[u8]) -> Result<()> {
+pub(super) fn verify_archive(archive: &[u8], sha256: &str) -> Result<()> {
     let digest = Sha256::digest(archive)
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>();
-    if digest != ARCHIVE_SHA256 {
+    if digest != sha256 {
         return Err("The Gitleaks download checksum does not match the pinned release.");
     }
     Ok(())
@@ -239,6 +272,45 @@ pub(super) fn extract_binary(archive: &[u8], binary: &Path) -> Result<()> {
         }
         executable = Some(bytes);
     }
+    write_binary(executable, binary)
+}
+
+pub(super) fn extract_zip_binary(archive: &[u8], binary: &Path) -> Result<()> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(archive))
+        .map_err(|_| "The verified scanner ZIP is invalid.")?;
+    let mut executable = None;
+    for index in 0..archive.len() {
+        let entry = archive
+            .by_index(index)
+            .map_err(|_| "The verified scanner ZIP entry is invalid.")?;
+        if entry
+            .name()
+            .map_err(|_| "The verified scanner ZIP entry name is invalid.")?
+            != "gitleaks.exe"
+        {
+            continue;
+        }
+        if executable.is_some()
+            || !entry.is_file()
+            || entry.is_symlink()
+            || entry.size() > ARCHIVE_LIMIT
+        {
+            return Err("The verified archive does not contain one regular expected executable.");
+        }
+        let mut bytes = Vec::new();
+        entry
+            .take(ARCHIVE_LIMIT + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "The verified scanner executable could not be read.")?;
+        if bytes.len() as u64 > ARCHIVE_LIMIT {
+            return Err("The verified scanner executable exceeds its size bound.");
+        }
+        executable = Some(bytes);
+    }
+    write_binary(executable, binary)
+}
+
+fn write_binary(executable: Option<Vec<u8>>, binary: &Path) -> Result<()> {
     let bytes =
         executable.ok_or("The verified archive does not contain the expected executable.")?;
     let mut file = OpenOptions::new()
@@ -329,8 +401,15 @@ pub fn scan() -> Result<u8> {
         .tempdir_in(environment("RUNNER_TEMP")?)
         .map_err(|_| "Private scanner storage could not be created.")?;
     let git = find_git()?;
-    let binary = temporary.path().join("gitleaks");
-    extract_binary(&download_archive()?, &binary)?;
+    let pinned = archive_for(std::env::consts::OS, std::env::consts::ARCH)
+        .ok_or("The verified scanner is unavailable on this platform.")?;
+    let binary = temporary.path().join(pinned.binary);
+    let archive = download_archive(pinned)?;
+    if pinned.suffix.ends_with(".zip") {
+        extract_zip_binary(&archive, &binary)?;
+    } else {
+        extract_binary(&archive, &binary)?;
+    }
     let version = bounded(
         Command::new(&binary).arg("version"),
         Duration::from_secs(15),
@@ -384,7 +463,9 @@ pub fn scan() -> Result<u8> {
     // This same Rust executable becomes the Git observer, without generated scripts.
     fs::copy(
         std::env::current_exe().map_err(|_| "The Git observer executable is unavailable.")?,
-        temporary.path().join("git"),
+        temporary
+            .path()
+            .join(format!("git{}", std::env::consts::EXE_SUFFIX)),
     )
     .map_err(|_| "The private Git observer could not be created.")?;
     let path = std::env::join_paths(std::iter::once(temporary.path().to_path_buf()).chain(

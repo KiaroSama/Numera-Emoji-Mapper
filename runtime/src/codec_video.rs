@@ -281,7 +281,7 @@ impl VideoDecoder {
     ) -> Result<Vec<u8>, DecodeFailure> {
         if fps == 0 || fps > 30 {
             return Err(DecodeFailure::Unverified(
-                "video sample rate must be1..30".into(),
+                "video sample rate must be 1..30".into(),
             ));
         }
         Self::validate_source(path).map_err(DecodeFailure::Unverified)?;

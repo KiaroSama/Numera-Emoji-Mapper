@@ -182,6 +182,26 @@ pub async fn render(
 
 pub type Thumbnail = (String, String, Option<String>);
 
+#[cfg(test)]
+#[test]
+fn gallery_requires_typed_metadata_and_https() {
+    let doc = serde_json::json!({"set_name":"fixture","link":"https://t.me/addemoji/fixture","captured_utc":"now","family":"test","pack_index":null,"count":1,"emoji":[{"custom_emoji_id":"1","format":"static","index":0,"slot":1}]});
+    let thumbs = std::collections::BTreeMap::new();
+    assert!(
+        render_page(&doc, &thumbs)
+            .unwrap()
+            .contains("data-slot=\"1\"")
+    );
+    for (field, value) in [("link", "javascript:void(0)"), ("pack_index", "2")] {
+        let mut invalid = doc.clone();
+        invalid[field] = serde_json::json!(value);
+        assert!(render_page(&invalid, &thumbs).is_err());
+    }
+    let mut invalid = doc;
+    invalid["emoji"][0]["slot"] = serde_json::json!("1");
+    assert!(render_page(&invalid, &thumbs).is_err());
+}
+
 pub fn render_page(
     doc: &Value,
     thumbnails: &std::collections::BTreeMap<String, Thumbnail>,
@@ -197,6 +217,9 @@ pub fn render_page(
             .ok_or("roster entry has no format")?;
         let got = thumbnails.get(id);
         let index = entry["index"].as_u64().ok_or("entry has no index")?;
+        let slot = entry["slot"]
+            .as_u64()
+            .ok_or("roster entry has invalid slot")?;
         let (art, thumb_class) = if let Some((kind, uri, still)) = got {
             drawn += 1;
             if kind == "video" {
@@ -251,7 +274,7 @@ pub fn render_page(
         };
         let name = entry["name"].as_str().unwrap_or("");
         let glyph = entry["glyph"].as_str().unwrap_or("");
-        cards.push(format!("<div class=\"card {class}\" data-index=\"{index}\" data-slot=\"{}\" data-custom-emoji-id=\"{}\" data-format=\"{}\" data-glyph=\"{}\" data-source-emoji-ids=\"{}\" data-previous-custom-emoji-ids=\"{}\"><div class=\"hdr\"><span class=\"pos\">{index}</span><span class=\"badge\">{}</span></div><div class=\"{thumb_class}\">{art}</div><div class=\"glyph\" title=\"the glyph this sticker carries\">{}</div><div class=\"nm\">{}</div>{ids}</div>",entry["slot"],escape(id),escape(fmt),escape(glyph),escape(&original),escape(&prior),if logo{"logo".into()}else{escape(fmt)},escape(if glyph.is_empty(){"—"}else{glyph}),escape(name)));
+        cards.push(format!("<div class=\"card {class}\" data-index=\"{index}\" data-slot=\"{slot}\" data-custom-emoji-id=\"{}\" data-format=\"{}\" data-glyph=\"{}\" data-source-emoji-ids=\"{}\" data-previous-custom-emoji-ids=\"{}\"><div class=\"hdr\"><span class=\"pos\">{index}</span><span class=\"badge\">{}</span></div><div class=\"{thumb_class}\">{art}</div><div class=\"glyph\" title=\"the glyph this sticker carries\">{}</div><div class=\"nm\">{}</div>{ids}</div>",escape(id),escape(fmt),escape(glyph),escape(&original),escape(&prior),if logo{"logo".into()}else{escape(fmt)},escape(if glyph.is_empty(){"—"}else{glyph}),escape(name)));
     }
     let name = escape(doc["set_name"].as_str().ok_or("roster has no set name")?);
     let title = doc["title"]
@@ -259,18 +282,29 @@ pub fn render_page(
         .filter(|s| !s.is_empty())
         .map(escape)
         .unwrap_or_else(|| name.clone());
-    let link = escape(doc["link"].as_str().ok_or("roster has no link")?);
+    let link = doc["link"].as_str().ok_or("roster has no link")?;
+    if !link.starts_with("https://")
+        || !reqwest::Url::parse(link).is_ok_and(|url| {
+            url.has_host() && url.username().is_empty() && url.password().is_none()
+        })
+    {
+        return Err("roster link must be an HTTPS URL".into());
+    }
+    let link = escape(link);
     let captured = escape(
         doc["captured_utc"]
             .as_str()
             .ok_or("roster has no capture time")?,
     );
     let family = escape(doc["family"].as_str().ok_or("roster has no family")?);
-    let pack_index = doc
-        .get("pack_index")
-        .filter(|v| !v.is_null())
-        .map(ToString::to_string)
-        .unwrap_or("None".into());
+    let pack_index = match doc.get("pack_index") {
+        None | Some(Value::Null) => "None".into(),
+        Some(value) => value
+            .as_u64()
+            .ok_or("roster pack_index must be an integer or null")?
+            .to_string(),
+    };
+    let pack_index = escape(&pack_index);
     let count = doc["count"].as_u64().ok_or("roster has no count")?;
     let mut bytes = Vec::new();
     let formatter = serde_json::ser::PrettyFormatter::with_indent(b" ");

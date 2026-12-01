@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub mod binary_check;
 pub mod cli;
 mod install;
+pub(crate) mod verify;
 pub use binary_check::{
     run_verify_binary_cli, verify_binary_artifact, verify_binary_version,
     verify_binary_version_bytes,
@@ -74,6 +75,7 @@ pub const RUNTIME_ASSETS: &[&str] = &[
     "assets/panel-actions.js",
     "assets/panel-holding.js",
     "assets/panel-draft.js",
+    "assets/panel-filter.js",
     "assets/pack-gallery.css",
     "assets/pack-gallery.js",
     "assets/numera-emoji-mapper-logo.png",

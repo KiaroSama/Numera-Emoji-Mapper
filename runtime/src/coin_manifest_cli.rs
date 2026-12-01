@@ -13,27 +13,16 @@ pub fn run(config: &Config, args: &[String], log: &RunLog) -> Result<u8, String>
     let mut i = 0;
     while i < args.len() {
         let raw = args[i].as_str();
-        let (option, inline) = match raw.split_once('=') {
-            Some((k, v)) if k.starts_with("--") => (k, Some(v)),
-            _ => (raw, None),
-        };
+        let (option, inline) = crate::cli_args::split_flag(raw);
         match option {
             "--help" | "-h" if inline.is_none() => help = true,
             "--out-dir" | "--state" | "--map" | "--token-env" => {
-                let value = match inline {
-                    Some(v) => v,
-                    None => {
-                        i += 1;
-                        args.get(i)
-                            .map(String::as_str)
-                            .ok_or_else(|| format!("{option} requires a value"))?
-                    }
-                };
+                let value = crate::cli_args::take_value(args, &mut i, inline, option)?;
                 match option {
-                    "--out-dir" => directory = config.path(value),
-                    "--state" => state = config.path(value),
-                    "--map" => mapping = config.path(value),
-                    _ => token_key = value.to_owned(),
+                    "--out-dir" => directory = config.path(&value),
+                    "--state" => state = config.path(&value),
+                    "--map" => mapping = config.path(&value),
+                    _ => token_key = value,
                 }
             }
             _ => return Err(format!("unknown coin-write-manifests option: {raw}")),

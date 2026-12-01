@@ -1,4 +1,4 @@
-//! Exact Hamming policies shared by native consumers and external Python bindings.
+//! Exact Hamming distance policies for the standalone Rust runtime.
 pub fn greedy(hashes: &[u64]) -> Vec<usize> {
     if hashes.is_empty() {
         return Vec::new();

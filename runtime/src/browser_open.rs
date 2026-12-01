@@ -67,7 +67,7 @@ pub async fn open(port: u16, no_open: bool) -> Result<(), String> {
             Ok(_) => Err("default browser did not open".into()),
             Err(_) => {
                 let _ = child.kill().await;
-                Err("default browser opener exceeded10s".into())
+                Err("default browser opener exceeded 10s".into())
             }
         }
     }

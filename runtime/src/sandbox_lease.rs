@@ -12,7 +12,7 @@ pub fn validate_marker(data: &std::path::Path) -> Result<(), String> {
             Ok(metadata) => {
                 crate::tooling_environment::reject_links(&path, "unsupported sandbox marker path")?;
                 if !metadata.is_file() || metadata.len() > 65536 || selected.is_some() {
-                    return Err("sandbox requires exactly one regular marker under64KiB".into());
+                    return Err("sandbox requires exactly one regular marker under 64 KiB".into());
                 }
                 selected = Some(path);
             }
@@ -63,12 +63,9 @@ pub fn inherit(data: &std::path::Path) -> Result<Option<std::fs::File>, String> 
         .ok_or("sandbox lifetime descriptor is missing or invalid")?;
     // Dup uses CLOEXEC: codecs must never inherit this lease. Borrow only after
     // verifying that the descriptor exists; malformed environment is fail-closed.
-    unsafe extern "C" {
-        fn fcntl(fd: i32, command: i32, ...) -> i32;
-    }
-    let flags = unsafe { fcntl(fd, 3) }; // F_GETFL on Linux.
-    if flags < 0 || flags & 3 != 2 {
-        // O_ACCMODE / O_RDWR.
+    // SAFETY: F_GETFL takes no argument and checks the descriptor without changing it.
+    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+    if flags < 0 || flags & libc::O_ACCMODE != libc::O_RDWR {
         return Err("sandbox lifetime descriptor is not an open read-write file".into());
     }
     let duplicate = unsafe { BorrowedFd::borrow_raw(fd) }
@@ -118,10 +115,7 @@ pub fn inherit(data: &std::path::Path) -> Result<Option<std::fs::File>, String> 
         .write(true)
         .open(&path)
         .map_err(|_| "cannot verify sandbox lifetime exclusion")?;
-    unsafe extern "C" {
-        fn flock(fd: i32, operation: i32) -> i32;
-    }
-    if unsafe { flock(contender.as_raw_fd(), 2 | 4) } == 0 {
+    if unsafe { libc::flock(contender.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
         return Err("sandbox lifetime descriptor has no active exclusive lease".into());
     }
     if std::io::Error::last_os_error().kind() != std::io::ErrorKind::WouldBlock {
@@ -129,7 +123,7 @@ pub fn inherit(data: &std::path::Path) -> Result<Option<std::fs::File>, String> 
     }
     // Reassertion succeeds only on the locked open-file description, not an
     // independently opened descriptor for the same inode held by the wrapper.
-    if unsafe { flock(file.as_raw_fd(), 2 | 4) } != 0 {
+    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
         return Err("sandbox descriptor does not share the active lifetime lease".into());
     }
     // Never LOCK_UN: all duplicates share the wrapper's open-file description.

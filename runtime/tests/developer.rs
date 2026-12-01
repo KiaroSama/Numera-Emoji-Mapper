@@ -148,6 +148,8 @@ fn original_check_subset_skip_and_timeout_keep_the_tests_package_guard() {
             "--manifest-path",
             "runtime/Cargo.toml",
             "--locked",
+            "--release",
+            "--no-fail-fast",
             "--test",
             "static_codec",
             "--",
@@ -169,8 +171,11 @@ fn check_plan_runs_rustfmt_clippy_and_available_browser_and_worker_checks() {
     root.file("assets/node_modules/@playwright/test/package.json", b"{}");
     root.file("worker/node_modules/typescript/package.json", b"{}");
     root.file("worker/node_modules/vitest/package.json", b"{}");
+    root.file("worker/node_modules/wrangler/package.json", b"{}");
+    root.file("tools/ci/Cargo.toml", b"");
+    root.file("tools/test-inventory/Cargo.toml", b"");
     let steps = developer::plan(&root.0, &Command::Check(Options::default()), &tools()).unwrap();
-    assert_eq!(steps.len(), 8);
+    assert_eq!(steps.len(), 18);
     let argv = |index: usize| {
         steps[index]
             .argv
@@ -204,12 +209,12 @@ fn check_plan_runs_rustfmt_clippy_and_available_browser_and_worker_checks() {
         ]
     );
     assert_eq!(
-        argv(4),
+        argv(12),
         ["selected npm", "--prefix", "worker", "run", "typecheck"]
     );
     let config = root.0.join("assets/jsconfig.json");
     assert_eq!(
-        argv(5),
+        argv(13),
         [
             "selected npm",
             "--prefix",
@@ -222,15 +227,41 @@ fn check_plan_runs_rustfmt_clippy_and_available_browser_and_worker_checks() {
             "--noEmit"
         ]
     );
-    assert_eq!(argv(6), ["selected npm", "--prefix", "worker", "test"]);
-    assert_eq!(argv(7), ["selected npm", "--prefix", "assets", "test"]);
+    let gallery_config = root.0.join("assets/jsconfig.gallery.json");
+    let gallery = argv(14);
+    assert_eq!(&gallery[..7], &argv(13)[..7]);
+    assert_eq!(
+        &gallery[7..],
+        [gallery_config.to_str().unwrap(), "--noEmit"]
+    );
+    assert_eq!(argv(15), ["selected npm", "--prefix", "worker", "test"]);
+    assert_eq!(
+        argv(16),
+        ["selected npm", "run", "test:workerd", "--prefix", "worker"]
+    );
+    assert_eq!(argv(17), ["selected npm", "--prefix", "assets", "test"]);
+    for (index, command, manifest) in [
+        (2, "fmt", "tools/ci/Cargo.toml"),
+        (3, "clippy", "tools/ci/Cargo.toml"),
+        (4, "fmt", "tools/test-inventory/Cargo.toml"),
+        (5, "clippy", "tools/test-inventory/Cargo.toml"),
+        (8, "test", "tools/ci/Cargo.toml"),
+        (9, "test", "tools/test-inventory/Cargo.toml"),
+        (10, "run", "tools/test-inventory/Cargo.toml"),
+        (11, "run", "tools/test-inventory/Cargo.toml"),
+    ] {
+        assert_eq!(argv(index)[1], command);
+        assert!(argv(index).contains(&manifest));
+    }
+    assert_eq!(argv(10).last(), Some(&"rust"));
+    assert_eq!(argv(11).last(), Some(&"language"));
     let mut unavailable = tools();
     unavailable.npm = None;
     assert_eq!(
         developer::plan(&root.0, &Command::Check(Options::default()), &unavailable)
             .unwrap()
             .len(),
-        4
+        12
     );
 }
 
@@ -240,12 +271,12 @@ fn contributor_build_worker_limit_keeps_the_original_positive_environment_ceilin
     assert_eq!(developer::worker_limit(Some(64), &BTreeMap::new()), 4);
     let inputs = BTreeMap::from([
         ("CARGO_BUILD_JOBS".into(), "2".into()),
-        ("HOOKMAKER_MAX_TEST_WORKERS".into(), "1".into()),
+        ("NUMERA_MAX_TEST_WORKERS".into(), "1".into()),
     ]);
     assert_eq!(developer::worker_limit(Some(64), &inputs), 1);
     let invalid = BTreeMap::from([
         ("CARGO_BUILD_JOBS".into(), "-1".into()),
-        ("HOOKMAKER_MAX_TEST_WORKERS".into(), "garbage".into()),
+        ("NUMERA_MAX_TEST_WORKERS".into(), "garbage".into()),
     ]);
     assert_eq!(developer::worker_limit(Some(8), &invalid), 4);
 }
@@ -274,6 +305,13 @@ fn contributor_environment_scrubs_operator_credentials_and_preserves_installed_t
     assert_eq!(
         env["CARGO_TARGET_DIR"],
         root.0.join("runtime/target").to_str().unwrap()
+    );
+    let host = Root::new("host Cargo home");
+    let mut with_host = input.clone();
+    with_host.insert("CARGO_HOME".into(), host.0.to_str().unwrap().into());
+    assert_eq!(
+        developer::environment(&root.0, &with_host).unwrap()["CARGO_HOME"],
+        host.0.to_str().unwrap()
     );
     assert!(!env.contains_key("GENERAL_BOT_TOKEN"));
     assert!(!env.contains_key("PYO3_PYTHON"));

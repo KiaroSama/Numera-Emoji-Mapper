@@ -88,7 +88,7 @@ pub async fn capture_with_input(
     let path =
         crate::migration_bundle::resolved(input).map_err(|_| "cannot resolve tooling input")?;
     let metadata = std::fs::symlink_metadata(&path).map_err(|_| "cannot inspect tooling input")?;
-    let invalid = "tooling input must be a regular project-contained file of at most256KiB";
+    let invalid = "tooling input must be a regular project-contained file of at most 256 KiB";
     if !path.starts_with(&root) || !metadata.is_file() || metadata.len() > 256 * 1024 {
         return Err(invalid.into());
     }

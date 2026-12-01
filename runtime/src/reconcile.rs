@@ -84,6 +84,162 @@ pub fn open(set: &Value) -> bool {
     let logo = set.get("logo").and_then(Value::as_bool).unwrap_or(false);
     set.get("live").and_then(Value::as_u64) == Some(keys as u64 + u64::from(logo))
 }
+#[derive(serde::Deserialize, serde::Serialize)]
+pub(crate) struct PublishReceipt {
+    pub(crate) custom_emoji_id: String,
+    pub(crate) file_unique_id: String,
+    pub(crate) item_key: String,
+    pub(crate) content_sha256: String,
+    pub(crate) slot_index: usize,
+    pub(crate) recorded_at_utc: String,
+}
+
+type Receipts = BTreeMap<String, Vec<PublishReceipt>>;
+
+fn receipt_path(data: &std::path::Path) -> std::path::PathBuf {
+    // Keep the sidecar out of legacy publish_*.json state discovery.
+    data.join("receipts").join("publish_receipts.json")
+}
+
+fn read_receipts(path: &std::path::Path) -> Result<Receipts> {
+    crate::tooling_environment::reject_links(path, "publish receipts cannot follow links")?;
+    match std::fs::read(path) {
+        Ok(bytes) => {
+            serde_json::from_slice(&bytes).map_err(|e| format!("invalid publish receipts: {e}"))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+        Err(e) => Err(format!("cannot read publish receipts: {e}")),
+    }
+}
+
+pub(crate) fn publish_receipts(data: &std::path::Path, set: &str) -> Result<Vec<PublishReceipt>> {
+    Ok(read_receipts(&receipt_path(data))?
+        .remove(set)
+        .unwrap_or_default())
+}
+
+pub(crate) fn save_publish_receipt(
+    data: &std::path::Path,
+    set: &str,
+    key: &str,
+    observed: &Value,
+) -> Result<()> {
+    let (file_unique_id, custom_emoji_id) = identity(&observed["sticker"]);
+    let content_sha256 = text(observed, "content_sha256");
+    let slot_index = observed["slot_index"]
+        .as_u64()
+        .and_then(|slot| usize::try_from(slot).ok());
+    let Some(slot_index) = slot_index else {
+        return Err("confirmed sticker lacks an observed slot".into());
+    };
+    if file_unique_id.is_empty()
+        || custom_emoji_id.is_empty()
+        || key.is_empty()
+        || slot_index >= 200
+        || content_sha256.len() != 64
+        || !content_sha256.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err("confirmed sticker lacks receipt identity".into());
+    }
+    let path = receipt_path(data);
+    let directory = path.parent().ok_or("publish receipts have no directory")?;
+    crate::tooling_environment::reject_links(directory, "publish receipts cannot follow links")?;
+    std::fs::create_dir_all(directory).map_err(|e| e.to_string())?;
+    // Different pack families can share this data root. Serialize their short read/replace steps.
+    let _lease =
+        crate::locks::Lease::acquire(&directory.join("write.lock"), &crate::logging::utc())
+            .map_err(|e| format!("cannot lock publish receipts: {e}"))?;
+    let mut all = read_receipts(&path)?;
+    let rows = all.entry(set.to_owned()).or_default();
+    if rows.iter().any(|r| r.custom_emoji_id == custom_emoji_id) {
+        if rows.iter().any(|r| {
+            r.custom_emoji_id == custom_emoji_id
+                && r.file_unique_id == file_unique_id
+                && r.item_key == key
+                && r.slot_index == slot_index
+                && r.content_sha256 == content_sha256
+        }) {
+            return Ok(());
+        }
+        return Err("conflicting receipt for a confirmed custom emoji ID".into());
+    }
+    rows.push(PublishReceipt {
+        custom_emoji_id,
+        file_unique_id,
+        item_key: key.into(),
+        content_sha256: content_sha256.into(),
+        slot_index,
+        recorded_at_utc: crate::logging::iso_utc(),
+    });
+    rows.sort_by_key(|receipt| receipt.slot_index);
+    crate::atomic::write_json(&path, &all).map_err(|e| format!("cannot save publish receipts: {e}"))
+}
+
+pub(crate) fn receipt_verdict(receipts: &[PublishReceipt], live: &[Value]) -> &'static str {
+    if receipts.is_empty() {
+        return "unverified_legacy";
+    }
+    let mut slots = BTreeSet::new();
+    let mut incomplete = false;
+    for receipt in receipts {
+        if !slots.insert(receipt.slot_index) {
+            return "drift_detected";
+        }
+        let Some(sticker) = live.get(receipt.slot_index) else {
+            return "drift_detected";
+        };
+        let (fuid, cid) = identity(sticker);
+        if (!fuid.is_empty() && fuid != receipt.file_unique_id)
+            || (!cid.is_empty() && cid != receipt.custom_emoji_id)
+        {
+            return "drift_detected";
+        }
+        incomplete |= fuid.is_empty() || cid.is_empty();
+    }
+    if incomplete || slots.len() != live.len() {
+        "unverified_legacy"
+    } else {
+        "verified_exact"
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn receipts_distinguish_exact_drift_and_unknown() {
+    let receipt = PublishReceipt {
+        custom_emoji_id: "1".into(),
+        file_unique_id: "file".into(),
+        item_key: "s:k".into(),
+        content_sha256: "a".repeat(64),
+        slot_index: 0,
+        recorded_at_utc: "fixture".into(),
+    };
+    let live = json!({"custom_emoji_id":"1","file_unique_id":"file"});
+    assert_eq!(
+        receipt_verdict(&[], std::slice::from_ref(&live)),
+        "unverified_legacy"
+    );
+    let rows = [receipt];
+    assert_eq!(
+        receipt_verdict(&rows, std::slice::from_ref(&live)),
+        "verified_exact"
+    );
+    assert_eq!(
+        receipt_verdict(&rows, &[json!({"custom_emoji_id":"1"})]),
+        "unverified_legacy"
+    );
+    assert_eq!(
+        receipt_verdict(
+            &rows,
+            &[
+                json!({"custom_emoji_id":"2","file_unique_id":"other"}),
+                live
+            ]
+        ),
+        "drift_detected"
+    );
+}
+
 pub fn identity(sticker: &Value) -> (String, String) {
     (
         text(sticker, "file_unique_id").into(),

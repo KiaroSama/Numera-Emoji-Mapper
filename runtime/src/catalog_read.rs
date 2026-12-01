@@ -42,5 +42,7 @@ pub fn plan_rows(path: &Path, base: &str) -> Result<(Value, Value), String> {
 pub fn pending(path: &Path, base: &str) -> Result<u64, String> {
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|e| e.to_string())?;
+    db.busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|e| e.to_string())?;
     db.query_row("SELECT COUNT(*) FROM items WHERE included=1 AND content_key NOT IN(SELECT content_key FROM publications WHERE base=?)",[base],|row|row.get::<_,i64>(0)).map_err(|e|e.to_string()).and_then(|n|u64::try_from(n).map_err(|_|"invalid pending count".into()))
 }

@@ -1,5 +1,5 @@
 //! Bot API transport with explicit retries. Unknown mutation outcomes never become absence.
-use reqwest::blocking::{Client, multipart};
+use reqwest::blocking::{Client, RequestBuilder, multipart};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -58,6 +58,13 @@ pub struct Upload {
 type CallFault =
     dyn Fn(&str, &BTreeMap<String, String>, &[Upload]) -> Option<ApiError> + Send + Sync;
 
+pub(crate) enum BotReplyError {
+    Send(reqwest::Error),
+    Read(std::io::Error),
+    Oversize,
+    Json(reqwest::StatusCode),
+}
+
 pub struct Telegram {
     token: String,
     base: String,
@@ -84,25 +91,18 @@ impl Telegram {
         {
             return Err(ApiError::Invalid("unsupported Telegram API base".into()));
         }
-        if std::env::var("NUMERA_EMOJI_MAPPER_NO_DOTENV").as_deref() == Ok("1") {
-            let host = url.host_str().unwrap_or("");
-            if !["127.0.0.1", "::1", "[::1]"].contains(&host) {
-                return Err(ApiError::Invalid(
-                    "native tests may connect only to numeric loopback hosts".into(),
-                ));
-            }
+        let hermetic = std::env::var("NUMERA_EMOJI_MAPPER_NO_DOTENV").as_deref() == Ok("1");
+        if hermetic && !crate::http_policy::is_numeric_loopback_url(&url) {
+            return Err(ApiError::Invalid(
+                "native tests may connect only to numeric loopback hosts".into(),
+            ));
         }
-        let mut builder = Client::builder();
-        if std::env::var("NUMERA_EMOJI_MAPPER_NO_DOTENV").as_deref() == Ok("1") {
-            builder = builder.no_proxy();
-        }
-        let client = builder
-            .timeout(Duration::from_secs(60))
-            .connect_timeout(Duration::from_secs(15))
-            .redirect(reqwest::redirect::Policy::none())
-            .retry(reqwest::retry::never())
-            .build()
-            .map_err(|_| ApiError::Transport("cannot initialize Telegram HTTP client".into()))?;
+        let client = crate::http_policy::blocking_client(
+            Duration::from_secs(60),
+            Some(Duration::from_secs(15)),
+            hermetic,
+        )
+        .map_err(|_| ApiError::Transport("cannot initialize Telegram HTTP client".into()))?;
         Ok(Self {
             token,
             base: base.trim_end_matches('/').into(),
@@ -143,6 +143,36 @@ impl Telegram {
     pub fn safe(&self, text: &str) -> String {
         crate::logging::redact(text, std::slice::from_ref(&self.token))
     }
+    pub(crate) fn request(
+        client: &Client,
+        base: &str,
+        token: &str,
+        method: &str,
+    ) -> RequestBuilder {
+        client.post(format!(
+            "{}/bot{token}/{method}",
+            base.trim_end_matches('/')
+        ))
+    }
+
+    pub(crate) fn read_reply(
+        request: RequestBuilder,
+        limit: usize,
+    ) -> std::result::Result<(reqwest::StatusCode, Value), BotReplyError> {
+        let response = request.send().map_err(BotReplyError::Send)?;
+        let status = response.status();
+        let mut bytes = Vec::new();
+        response
+            .take(limit as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(BotReplyError::Read)?;
+        if bytes.len() > limit {
+            return Err(BotReplyError::Oversize);
+        }
+        let payload = serde_json::from_slice(&bytes).map_err(|_| BotReplyError::Json(status))?;
+        Ok((status, payload))
+    }
+
     fn post(
         &self,
         method: &str,
@@ -153,8 +183,8 @@ impl Telegram {
         if method.is_empty() || !method.bytes().all(|b| b.is_ascii_alphanumeric()) {
             return Err(ApiError::Invalid("invalid Bot API method".into()));
         }
-        let url = format!("{}/bot{}/{}", self.base, self.token, method);
-        let mut request = self.client.post(url).timeout(timeout);
+        let mut request =
+            Self::request(&self.client, &self.base, &self.token, method).timeout(timeout);
         if uploads.is_empty() {
             request = request.form(data)
         } else {
@@ -171,20 +201,14 @@ impl Telegram {
             }
             request = request.multipart(form);
         }
-        let response = request
-            .send()
-            .map_err(|e| ApiError::Transport(self.safe(&e.to_string())))?;
-        let status = response.status();
-        let mut bytes = Vec::new();
-        response
-            .take(8 * 1024 * 1024 + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|e| ApiError::Transport(self.safe(&e.to_string())))?;
-        if bytes.len() > 8 * 1024 * 1024 {
-            return Err(ApiError::Transport("Bot API reply exceeds8MiB".into()));
-        }
-        let payload: Value = serde_json::from_slice(&bytes)
-            .map_err(|_| ApiError::Transport(format!("non-JSON response (HTTP {status})")))?;
+        let (status, payload) = Self::read_reply(request, 8 * 1024 * 1024).map_err(|error| {
+            ApiError::Transport(match error {
+                BotReplyError::Send(error) => self.safe(&error.to_string()),
+                BotReplyError::Read(error) => self.safe(&error.to_string()),
+                BotReplyError::Oversize => "Bot API reply exceeds 8 MiB".into(),
+                BotReplyError::Json(status) => format!("non-JSON response (HTTP {status})"),
+            })
+        })?;
         if !payload.is_object() {
             return Err(ApiError::Transport(format!(
                 "non-object JSON response (HTTP {status})"
@@ -256,7 +280,7 @@ impl Telegram {
         S: FnMut(Duration),
     {
         if retries == 0 || retries > 20 {
-            return Err(ApiError::Invalid("retries must be1..20".into()));
+            return Err(ApiError::Invalid("retries must be 1..20".into()));
         }
         let deadline = Instant::now() + Duration::from_secs(300);
         for attempt in 1..=retries {
@@ -382,7 +406,7 @@ impl Telegram {
         }
         if ids.len() > 200 {
             return Err(ApiError::Invalid(
-                "getCustomEmojiStickers accepts at most200 IDs per call".into(),
+                "getCustomEmojiStickers accepts at most 200 IDs per call".into(),
             ));
         }
         self.read_call(
@@ -420,7 +444,7 @@ impl Telegram {
                     .read_to_end(&mut data)
                     .map_err(|e| ApiError::Transport(self.safe(&e.to_string())))?;
                 if data.len() > 21 * 1024 * 1024 {
-                    return Err(ApiError::Invalid("Telegram download exceeds21MiB".into()));
+                    return Err(ApiError::Invalid("Telegram download exceeds 21 MiB".into()));
                 }
                 Ok(data)
             })();

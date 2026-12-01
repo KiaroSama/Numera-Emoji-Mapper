@@ -256,7 +256,7 @@ pub(crate) async fn capture_outcome(
         let metadata =
             std::fs::symlink_metadata(input).map_err(|_| "cannot inspect capture input")?;
         if !metadata.is_file() || metadata.file_type().is_symlink() || metadata.len() > 256 * 1024 {
-            return Err("capture input must be a regular project-local file under256KiB".into());
+            return Err("capture input must be a regular project-local file under 256 KiB".into());
         }
         #[cfg(windows)]
         {

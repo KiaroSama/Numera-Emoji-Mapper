@@ -1,7 +1,11 @@
 fn main() -> std::process::ExitCode {
     let proxy = std::env::args_os()
         .next()
-        .and_then(|path| std::path::Path::new(&path).file_name().map(|s| s == "git"))
+        .and_then(|path| {
+            std::path::Path::new(&path)
+                .file_name()
+                .map(|s| s == "git" || s == "git.exe")
+        })
         .unwrap_or(false);
     let result = if proxy {
         numera_ci::git_proxy()

@@ -18,7 +18,7 @@ pub fn http_json(client: &ProviderHttp, url: &str) -> Result<Value, String> {
     };
     let reply = client
         .get(url, &headers, &policy)?
-        .ok_or("CoinGecko GET failed after6attempts")?;
+        .ok_or("CoinGecko GET failed after 6 attempts")?;
     serde_json::from_slice(&reply.bytes).map_err(|_| "invalid CoinGecko JSON".into())
 }
 

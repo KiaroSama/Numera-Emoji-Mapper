@@ -1,8 +1,9 @@
-//! Genuine owned external CLI and anonymous stdin, using a standalone Rust observer.
+//! Genuine owned external CLI and piped stdin, using a standalone Rust observer.
 use super::*;
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use std::{hash::Hasher, time::Duration};
 fn fixture() -> (tempfile::TempDir, Settings) {
-    let root = tempfile::tempdir().unwrap();
+    let root = test_directory("worker-secrets-");
     std::fs::create_dir_all(root.path().join("worker/node_modules/wrangler/bin")).unwrap();
     std::fs::create_dir(root.path().join("bin")).unwrap();
     std::fs::write(
@@ -27,7 +28,7 @@ fn fixture() -> (tempfile::TempDir, Settings) {
         .arg(&observer)
         .stdin(std::process::Stdio::null());
     assert!(
-        owned_status(root.path(), compiler, &Settings::native()).unwrap(),
+        secrets::owned_status(root.path(), compiler, None, &Settings::native()).unwrap(),
         "real Rust compiler admits external observer"
     );
     let mut settings = Settings::native();
@@ -62,9 +63,20 @@ fn records(root: &Path) -> Vec<serde_json::Value> {
         .collect()
 }
 #[test]
-fn eight_ordered_puts_use_anonymous_seekable_stdin_and_suppress_noisy_cli() {
+fn eight_ordered_puts_use_non_seekable_stdin_and_suppress_noisy_cli() {
     let (root, settings) = fixture();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(
+            root.path().join("owned.env"),
+            std::fs::Permissions::from_mode(0o644),
+        )
+        .unwrap();
+    }
     let (result, output) = invoke(root.path(), &settings, &[]);
+    #[cfg(unix)]
+    assert_private_mode(&root.path().join("owned.env"));
     assert_eq!(result.unwrap(), 0);
     let env = Environment::load(root.path(), Some(&root.path().join("owned.env"))).unwrap();
     let plan = [
@@ -93,10 +105,8 @@ fn eight_ordered_puts_use_anonymous_seekable_stdin_and_suppress_noisy_cli() {
     assert_eq!(calls.len(), 8);
     for (call, (key, value)) in calls.iter().zip(plan) {
         assert_eq!(call["key"], key);
-        assert_eq!(call["regular"], true);
-        assert_eq!(call["seekable"], true);
-        #[cfg(target_os = "linux")]
-        assert_eq!(call["unlinked"], true);
+        assert_eq!(call["regular"], false);
+        assert_eq!(call["seekable"], false);
         let mut hash = std::collections::hash_map::DefaultHasher::new();
         hash.write(format!("{value}\n").as_bytes());
         assert_eq!(call["checksum"], format!("{:016x}", hash.finish()));
@@ -122,26 +132,43 @@ fn eight_ordered_puts_use_anonymous_seekable_stdin_and_suppress_noisy_cli() {
     );
 }
 #[test]
-fn failed_put_stops_in_order_and_never_persists_generated_values() {
+fn failed_put_stops_in_order_and_retries_the_persisted_values() {
     let (root, mut settings) = fixture();
-    let before = std::fs::read(root.path().join("owned.env")).unwrap();
+    let path = root.path().join("owned.env");
     settings.environment.insert(
         "NUMERA_TEST_WORKER_FAIL_KEY".into(),
-        "PUBLISH_SECRET".into(),
+        "GENERAL_WEBHOOK_SECRET".into(),
     );
     let error = invoke(root.path(), &settings, &[]).0.unwrap_err();
-    assert!(error.contains("PUBLISH_SECRET"));
-    assert_eq!(records(root.path()).len(), 6);
-    assert_eq!(
-        std::fs::read(root.path().join("owned.env")).unwrap(),
-        before
-    );
+    assert!(error.contains("GENERAL_WEBHOOK_SECRET"));
+    let calls = records(root.path());
+    assert_eq!(calls.len(), 7);
+    assert_eq!(calls[5]["key"], "PUBLISH_SECRET");
+    assert_eq!(calls[6]["key"], "GENERAL_WEBHOOK_SECRET");
+    let env = Environment::load(root.path(), Some(&path)).unwrap();
+    for key in [
+        "WORKER_PUBLISH_SECRET",
+        "GENERAL_WEBHOOK_SECRET",
+        "COIN_WEBHOOK_SECRET",
+    ] {
+        assert_eq!(env.get(key).len(), 43);
+    }
+    let first = std::fs::read(&path).unwrap();
+    settings.environment.remove("NUMERA_TEST_WORKER_FAIL_KEY");
+    assert_eq!(invoke(root.path(), &settings, &[]).0.unwrap(), 0);
+    let retry = records(root.path());
+    assert_eq!(retry.len(), 15);
+    for (before, after) in calls.iter().zip(&retry[7..]) {
+        assert_eq!(before["checksum"], after["checksum"]);
+    }
+    assert_eq!(std::fs::read(path).unwrap(), first);
     assert!(!root.path().join("worker/.dev.vars").exists());
 }
 #[test]
 fn bounded_put_terminates_its_real_owned_descendant_and_keeps_environment() {
     let (root, mut settings) = fixture();
-    let before = std::fs::read(root.path().join("owned.env")).unwrap();
+    let path = root.path().join("owned.env");
+    let before = std::fs::read(&path).unwrap();
     settings.environment.insert(
         "NUMERA_TEST_WORKER_BLOCK_KEY".into(),
         "GENERAL_BOT_TOKEN".into(),
@@ -190,10 +217,9 @@ fn bounded_put_terminates_its_real_owned_descendant_and_keeps_environment() {
             ),
         }
     }
-    assert_eq!(
-        std::fs::read(root.path().join("owned.env")).unwrap(),
-        before
-    );
+    assert!(std::fs::read(&path).unwrap().starts_with(&before));
+    let env = Environment::load(root.path(), Some(&path)).unwrap();
+    assert_eq!(env.get("WORKER_PUBLISH_SECRET").len(), 43);
     assert_eq!(
         std::fs::read_dir(root.path().join("logs/tmp/tooling"))
             .unwrap()
@@ -220,7 +246,7 @@ fn dev_vars_requires_actual_git_ignore_and_does_not_persist_generated_env() {
     git.current_dir(root.path())
         .args(["init", "--template="])
         .stdin(std::process::Stdio::null());
-    assert!(owned_status(root.path(), git, &settings).unwrap());
+    assert!(secrets::owned_status(root.path(), git, None, &settings).unwrap());
     assert!(
         invoke(root.path(), &settings, &["--dev-vars"])
             .0
@@ -229,7 +255,16 @@ fn dev_vars_requires_actual_git_ignore_and_does_not_persist_generated_env() {
     );
     assert!(!root.path().join("worker/.dev.vars").exists());
     std::fs::write(root.path().join(".gitignore"), "/worker/.dev.vars\n").unwrap();
+    let dev_path = root.path().join("worker/.dev.vars");
+    std::fs::write(&dev_path, b"old synthetic content").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&dev_path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
     let (result, output) = invoke(root.path(), &settings, &["--dev-vars"]);
+    #[cfg(unix)]
+    assert_private_mode(&dev_path);
     assert_eq!(result.unwrap(), 0);
     assert!(output.contains("3 secret(s)"));
     assert!(output.contains(".env is unchanged"));
@@ -299,4 +334,33 @@ fn optional_allowed_channels_secret_is_uploaded_only_when_configured() {
             .iter()
             .any(|row| row["key"] == "BOT_ALLOWED_CHANNEL_IDS")
     );
+}
+
+#[cfg(unix)]
+fn assert_private_mode(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(
+        std::fs::metadata(path).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+}
+
+#[test]
+fn failed_local_persistence_never_invokes_wrangler() {
+    let (root, settings) = fixture();
+    let path = root.path().join("owned.env");
+    let action = parse(&[
+        "secrets".into(),
+        "--env-file".into(),
+        path.to_string_lossy().into_owned(),
+    ])
+    .unwrap();
+    let error = execute_with(root.path(), action, &settings, &mut |line| {
+        if line.trim_start().starts_with("COIN_WEBHOOK_SECRET") {
+            std::fs::remove_file(&path).unwrap();
+        }
+    })
+    .unwrap_err();
+    assert!(error.contains("persist generated Worker secrets"));
+    assert!(!root.path().join("worker/observer-metadata.jsonl").exists());
 }

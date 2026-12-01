@@ -144,7 +144,7 @@ impl Drop for Server {
     }
 }
 fn fixture() -> tempfile::TempDir {
-    let root = tempfile::tempdir().unwrap();
+    let root = test_directory("worker-webhooks-");
     std::fs::create_dir(root.path().join("worker")).unwrap();
     std::fs::write(root.path().join("owned.env"),format!("GENERAL_BOT_TOKEN={GENERAL}\nTELEGRAM_BOT_TOKEN={COIN}\nGENERAL_WEBHOOK_SECRET={GENERAL_SECRET}\nCOIN_WEBHOOK_SECRET={COIN_SECRET}\n")).unwrap();
     root
@@ -176,6 +176,52 @@ fn invoke(
     }
     (result, output)
 }
+#[test]
+fn sync_commands_registers_the_same_three_entries_for_both_bots() {
+    let root = fixture();
+    let body = json!({"commands":[
+        {"command":"start","description":"Start bot"},
+        {"command":"help","description":"Show usage help"},
+        {"command":"menu","description":"Show quick actions"}
+    ]});
+    let server = Server::new(vec![
+        response(GENERAL, "setMyCommands", json!(true), body.clone()),
+        response(COIN, "setMyCommands", json!(true), body),
+    ]);
+    let args = [
+        "commands".into(),
+        "sync".into(),
+        "--env-file".into(),
+        root.path().join("owned.env").to_string_lossy().into_owned(),
+    ];
+    let mut settings = Settings::native();
+    settings.telegram_base = server.base.clone();
+    assert_eq!(
+        execute_with(root.path(), parse(&args).unwrap(), &settings, &mut |_| {}).unwrap(),
+        0
+    );
+    assert_eq!(server.finish(), 2);
+}
+
+#[test]
+fn invalid_webhook_base_is_refused_before_contacting_telegram() {
+    let root = fixture();
+    let server = Server::new(vec![]);
+    for base in [
+        "http://example.invalid",
+        "http://127.0.0.1",
+        "javascript:alert(1)",
+        "https:example.invalid",
+        "https://user:secret@example.invalid",
+        "https://example.invalid?query=1",
+        "https://example.invalid#fragment",
+    ] {
+        let (result, _) = invoke(&root, &server, &["--only", "general", "--base-url", base]);
+        assert!(result.unwrap_err().contains("--base-url"));
+    }
+    assert_eq!(server.finish(), 0);
+}
+
 fn set_payload(role: &str) -> Value {
     json!({"url":format!("https://owned-worker.invalid/tg/{role}"),"secret_token":if role=="general"{GENERAL_SECRET}else{COIN_SECRET},"allowed_updates":["message","edited_message","channel_post"],"drop_pending_updates":false})
 }

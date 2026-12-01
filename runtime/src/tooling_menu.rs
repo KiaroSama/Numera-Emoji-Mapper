@@ -88,7 +88,7 @@ impl<R: BufRead, W: Write, F: FnMut(&Request) -> Result<i32, String>> Menu<'_, R
             return Ok(Answer::Quit);
         }
         if bytes.len() > 16 * 1024 {
-            return Err("launcher input exceeds16KiB".into());
+            return Err("launcher input exceeds 16 KiB".into());
         }
         let value = String::from_utf8(bytes).map_err(|_| "launcher input must be UTF-8")?;
         let value = value.trim_end_matches(['\r', '\n']).to_owned();

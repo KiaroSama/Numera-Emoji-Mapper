@@ -5,12 +5,6 @@ use crate::{
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-fn take(args: &[String], i: &mut usize) -> Result<String, String> {
-    *i += 1;
-    args.get(*i)
-        .cloned()
-        .ok_or("option requires a value".into())
-}
 fn validate_repaint(repaintable: &str, tint: Option<&str>) -> Result<Option<String>, String> {
     if !crate::repaint_gate::MODES.contains(&repaintable) {
         return Err("invalid repaintable choice".into());
@@ -50,19 +44,22 @@ pub(crate) fn run_with_codec_factory<M: MediaCodec>(
     );
     let mut i = 0;
     while i < args.len() {
-        match args[i].as_str() {
-            "--ids-file" => files.push(take(args, &mut i)?),
-            "--id" => inline.push(take(args, &mut i)?),
-            "--token-env" => token_key = take(args, &mut i)?,
-            "--data-dir" => data = take(args, &mut i)?,
+        let raw = args[i].as_str();
+        let (option, inline_value) = crate::cli_args::split_flag(raw);
+        let take = |i: &mut usize| crate::cli_args::take_value(args, i, inline_value, "option");
+        match option {
+            "--ids-file" => files.push(take(&mut i)?),
+            "--id" => inline.push(take(&mut i)?),
+            "--token-env" => token_key = take(&mut i)?,
+            "--data-dir" => data = take(&mut i)?,
             "--phash-threshold" => {
-                threshold = take(args, &mut i)?
+                threshold = take(&mut i)?
                     .parse()
                     .map_err(|_| "invalid phash threshold")?
             }
-            "--repaintable" => repaintable = take(args, &mut i)?,
-            "--tint" => tint = Some(take(args, &mut i)?),
-            value => return Err(format!("unknown fetch-emoji-ids option: {value}")),
+            "--repaintable" => repaintable = take(&mut i)?,
+            "--tint" => tint = Some(take(&mut i)?),
+            _ => return Err(format!("unknown fetch-emoji-ids option: {raw}")),
         }
         i += 1;
     }

@@ -6,7 +6,7 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 struct Project(PathBuf);
 impl Project {
     fn new(lib: &str) -> Self {
-        let root = std::env::temp_dir().join(format!(
+        let root = crate::test_tmp_root().join(format!(
             "numera-inventory-fixture-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)

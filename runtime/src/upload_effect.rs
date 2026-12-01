@@ -91,6 +91,7 @@ impl<M: MediaCodec> UploadEffect<'_, M> {
         };
         let input = input_sticker(fmt, &labels("emojis")?, &labels("keywords")?)?;
         let file = upload(&path, "file0")?;
+        let content_sha256 = crate::native_raster::digest_hex(&file.bytes);
         let before = if title.is_some() {
             vec![]
         } else {
@@ -168,18 +169,22 @@ impl<M: MediaCodec> UploadEffect<'_, M> {
         }
         let new = after
             .iter()
-            .filter(|sticker| !old.contains(&crate::reconcile::identity(sticker)))
+            .enumerate()
+            .filter(|(_, sticker)| !old.contains(&crate::reconcile::identity(sticker)))
             .collect::<Vec<_>>();
         if new.len() != 1 {
             return Err(ApiError::Unproven(
                 "cannot identify exactly one new sticker".into(),
             ));
         }
-        if self.same(new[0], &path, fmt).unwrap_or(None) != Some(true) {
+        let (slot, sticker) = new[0];
+        if self.same(sticker, &path, fmt).unwrap_or(None) != Some(true) {
             return Err(ApiError::Unproven(
                 "new live sticker content is not proven ours".into(),
             ));
         }
-        Ok(json!({"sticker":new[0],"live":after.len()}))
+        Ok(
+            json!({"sticker":sticker,"live":after.len(),"slot_index":slot,"content_sha256":content_sha256}),
+        )
     }
 }

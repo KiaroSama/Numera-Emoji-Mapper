@@ -163,6 +163,15 @@ pub fn build(request: Value) -> Result<Value> {
             .unwrap_or_else(|| key.chars().skip(2).take(8).collect());
         let mut card = json!({"key":key,"fmt":string(item,"fmt")?,"label":label,"copyId":copy_id(&label),
             "emoji":first(item,"emojis").unwrap_or_default(),"included":item.get("included").and_then(Value::as_bool).ok_or("invalid inclusion")?});
+        if let Some(sources) = item["sources"].as_array() {
+            card["sourceSets"] = json!(
+                sources
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .filter(|s| !s.is_empty() && !s.starts_with("local:") && *s != "bot-inventory")
+                    .collect::<Vec<_>>()
+            );
+        }
         if let Some(n) = pack {
             let n = n.as_u64().filter(|n| *n > 0).ok_or("invalid pack index")?;
             card["pack"] = json!(n);

@@ -6,53 +6,84 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 pub fn utc() -> String {
-    chrono::Utc::now()
-        .format("%Y-%m-%d %H:%M:%S UTC")
+    jiff::Timestamp::now()
+        .strftime("%Y-%m-%d %H:%M:%S UTC")
         .to_string()
 }
 pub fn iso_utc() -> String {
-    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+    jiff::Timestamp::now()
+        .strftime("%Y-%m-%dT%H:%M:%SZ")
+        .to_string()
 }
 fn token_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_' || c == '-'
 }
 pub fn redact(text: &str, secrets: &[String]) -> String {
-    let mut out = text.to_owned();
-    let mut secrets = secrets.iter().collect::<Vec<_>>();
-    secrets.sort_by_key(|s| std::cmp::Reverse(s.chars().count()));
-    for secret in secrets {
-        if !secret.is_empty() {
-            out = out.replace(secret, "[REDACTED]")
+    let mut spans = Vec::new();
+    for secret in secrets.iter().filter(|secret| !secret.is_empty()) {
+        let mut offset = 0;
+        while let Some(found) = text[offset..].find(secret.as_str()) {
+            let start = offset + found;
+            spans.push((start, start + secret.len()));
+            offset = start + text[start..].chars().next().unwrap().len_utf8();
         }
     }
-    let mut result = String::new();
-    let chars = out.chars().collect::<Vec<_>>();
-    let mut i = 0;
-    while i < chars.len() {
-        let bot = chars[i..].starts_with(&['b', 'o', 't']) && (i == 0 || !token_char(chars[i - 1]));
-        let digits = i + if bot { 3 } else { 0 };
-        let mut j = digits;
-        while j < chars.len() && crate::emoji_ids::decimal(chars[j]) {
-            j += 1
-        }
-        if j - digits >= 6 && chars.get(j) == Some(&':') {
-            let mut end = j + 1;
-            while end < chars.len() && token_char(chars[end]) {
-                end += 1
-            }
-            if end - j > 20 {
-                // The original URL pass retains /bot.../; standalone bot prefixes are removed.
-                if bot && i > 0 && chars[i - 1] == '/' && chars.get(end) == Some(&'/') {
-                    result.push_str("bot");
-                }
-                result.push_str("[REDACTED]");
-                i = end;
-                continue;
+    for (start, _) in text.match_indices("/bot") {
+        let start = start + 4;
+        let tail = &text[start..];
+        let end = tail.find(|c: char| c == '/' || c.is_whitespace());
+        if let Some(end) = end.filter(|&n| tail.as_bytes()[n] == b'/') {
+            let decoded = percent_encoding::percent_decode_str(&tail[..end]).decode_utf8_lossy();
+            if decoded.split_once(':').is_some_and(|(id, token)| {
+                !id.is_empty() && id.chars().all(crate::emoji_ids::decimal) && !token.is_empty()
+            }) {
+                spans.push((start, start + end));
             }
         }
-        result.push(chars[i]);
-        i += 1;
     }
+    let (mut offset, mut previous) = (0, None);
+    while offset < text.len() {
+        let tail = &text[offset..];
+        let bot = tail.starts_with("bot") && !previous.is_some_and(token_char);
+        let prefix = if bot { 3 } else { 0 };
+        let digits = tail[prefix..]
+            .chars()
+            .take_while(|&c| crate::emoji_ids::decimal(c));
+        let (count, length) = digits.fold((0, 0), |(n, bytes), c| (n + 1, bytes + c.len_utf8()));
+        let after_digits = prefix + length;
+        if count >= 6
+            && let Some(token) = tail[after_digits..].strip_prefix(':')
+        {
+            let size = token
+                .bytes()
+                .take_while(|&b| token_char(char::from(b)))
+                .count();
+            if size >= 20 {
+                let end = offset + after_digits + 1 + size;
+                let keep_bot =
+                    bot && previous == Some('/') && text.as_bytes().get(end) == Some(&b'/');
+                spans.push((offset + if keep_bot { prefix } else { 0 }, end));
+            }
+        }
+        let advance = if after_digits > 0 {
+            after_digits
+        } else {
+            tail.chars().next().unwrap().len_utf8()
+        };
+        previous = tail[..advance].chars().next_back();
+        offset += advance;
+    }
+    spans.sort_unstable();
+    let mut result = String::with_capacity(text.len());
+    let mut cursor = 0;
+    for (start, end) in spans {
+        if start >= cursor {
+            result.push_str(&text[cursor..start]);
+            result.push_str("[REDACTED]");
+        }
+        cursor = cursor.max(end);
+    }
+    result.push_str(&text[cursor..]);
     result
 }
 /// Resolve the original call-time setting without changing the process environment.
@@ -178,7 +209,9 @@ impl RunLog {
         let mut path = None;
         let file = (|| {
             std::fs::create_dir_all(&directory)?;
-            let date = chrono::Utc::now().format("%Y-%m-%d_%H-%M-%S_UTC");
+            let date = jiff::Timestamp::now()
+                .strftime("%Y-%m-%d_%H-%M-%S_UTC")
+                .to_string();
             for suffix in 0..1000 {
                 let candidate =
                     directory.join(format!("{name}_{date}_{}_{suffix}.log", std::process::id()));
@@ -355,6 +388,19 @@ impl RunLog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn redact_unions_matches_in_the_original_text() {
+        assert_eq!(
+            redact("é abcde fg", &["abc".into(), "bcde".into(), "ACT".into()]),
+            "é [REDACTED] fg"
+        );
+        assert_eq!(redact("ababa", &["aba".into()]), "[REDACTED]");
+        assert_eq!(
+            redact("/bot123%3Ashort/getMe", &["short/get".into()]),
+            "/bot[REDACTED]Me"
+        );
+    }
     use std::sync::Arc;
     use std::time::Duration;
 

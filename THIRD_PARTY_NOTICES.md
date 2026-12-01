@@ -38,6 +38,9 @@ The November 28, 2026 refresh updates `zip` to 9.9.0 and `libwebp-sys` to
 libwebp native copyright/patent files are byte-identical to the previous
 versions, and the binding's source comparison contains no license change.
 
+The December 1, 2026 refresh records `url` 2.5.9, `form_urlencoded` 1.2.3, and `jiff` 1.0.3.
+The CI tooling also uses `zip` 9.9.0; its notice is already included below.
+
 Regenerate from the repository root:
 
 ```bash
@@ -93,7 +96,7 @@ cargo about generate --manifest-path runtime/Cargo.toml --locked --config runtim
 | [font-types 0.12.7](https://crates.io/crates/font-types/0.12.7) | MIT OR Apache-2.0 |
 | [fontconfig-parser 0.5.8](https://crates.io/crates/fontconfig-parser/0.5.8) | MIT |
 | [fontdb 0.24.0](https://crates.io/crates/fontdb/0.24.0) | MIT |
-| [form_urlencoded 1.2.2](https://crates.io/crates/form_urlencoded/1.2.2) | MIT OR Apache-2.0 |
+| [form_urlencoded 1.2.3](https://crates.io/crates/form_urlencoded/1.2.3) | MIT OR Apache-2.0 |
 | [fs_extra 1.3.0](https://crates.io/crates/fs_extra/1.3.0) | MIT |
 | [futures-channel 0.3.34](https://crates.io/crates/futures-channel/0.3.34) | MIT OR Apache-2.0 |
 | [futures-core 0.3.34](https://crates.io/crates/futures-core/0.3.34) | MIT OR Apache-2.0 |
@@ -133,6 +136,9 @@ cargo about generate --manifest-path runtime/Cargo.toml --locked --config runtim
 | [indexmap 2.14.2](https://crates.io/crates/indexmap/2.14.2) | Apache-2.0 OR MIT |
 | [ipnet 2.12.2](https://crates.io/crates/ipnet/2.12.2) | MIT OR Apache-2.0 |
 | [itoa 1.0.19](https://crates.io/crates/itoa/1.0.19) | MIT OR Apache-2.0 |
+| [jiff 1.0.3](https://crates.io/crates/jiff/1.0.3) | Unlicense OR MIT |
+| [jiff-core 1.0.2](https://crates.io/crates/jiff-core/1.0.2) | Unlicense OR MIT |
+| [jiff-static 1.0.3](https://crates.io/crates/jiff-static/1.0.3) | Unlicense OR MIT |
 | [jobserver 0.1.35](https://crates.io/crates/jobserver/0.1.35) | MIT OR Apache-2.0 |
 | [kurbo 0.13.1](https://crates.io/crates/kurbo/0.13.1) | Apache-2.0 OR MIT |
 | [libc 0.2.191](https://crates.io/crates/libc/0.2.191) | MIT OR Apache-2.0 |
@@ -162,6 +168,8 @@ cargo about generate --manifest-path runtime/Cargo.toml --locked --config runtim
 | [pkg-config 0.3.34](https://crates.io/crates/pkg-config/0.3.34) | MIT OR Apache-2.0 |
 | [png 0.18.1](https://crates.io/crates/png/0.18.1) | MIT OR Apache-2.0 |
 | [polycool 0.4.0](https://crates.io/crates/polycool/0.4.0) | MIT OR Apache-2.0 |
+| [portable-atomic 1.15.0](https://crates.io/crates/portable-atomic/1.15.0) | Apache-2.0 OR MIT |
+| [portable-atomic-util 0.2.8](https://crates.io/crates/portable-atomic-util/0.2.8) | Apache-2.0 OR MIT |
 | [potential_utf 0.1.6](https://crates.io/crates/potential_utf/0.1.6) | Unicode-3.0 |
 | [proc-macro2 1.0.107](https://crates.io/crates/proc-macro2/1.0.107) | MIT OR Apache-2.0 |
 | [pxfm 0.1.30](https://crates.io/crates/pxfm/0.1.30) | BSD-3-Clause OR Apache-2.0 |
@@ -238,7 +246,7 @@ cargo about generate --manifest-path runtime/Cargo.toml --locked --config runtim
 | [unicode-script 0.5.9](https://crates.io/crates/unicode-script/0.5.9) | MIT OR Apache-2.0 |
 | [unicode-vo 0.1.0](https://crates.io/crates/unicode-vo/0.1.0) | MIT OR Apache-2.0 |
 | [untrusted 0.9.0](https://crates.io/crates/untrusted/0.9.0) | ISC |
-| [url 2.5.8](https://crates.io/crates/url/2.5.8) | MIT OR Apache-2.0 |
+| [url 2.5.9](https://crates.io/crates/url/2.5.9) | MIT OR Apache-2.0 |
 | [usvg 0.50.0](https://crates.io/crates/usvg/0.50.0) | Apache-2.0 OR MIT |
 | [utf8_iter 1.1.0](https://crates.io/crates/utf8_iter/1.1.0) | Apache-2.0 OR MIT |
 | [utf_types 1.0.0](https://crates.io/crates/utf_types/1.0.0) | Apache-2.0 OR MIT |
@@ -1267,7 +1275,7 @@ DEALINGS IN THE SOFTWARE.
 ### MIT License (MIT)
 
 Used by:
-- form_urlencoded 1.2.2
+- form_urlencoded 1.2.3
 
 ````text
 Copyright (c) 2013-2016 The rust-url developers
@@ -1304,7 +1312,7 @@ Used by:
 - data-url 0.3.2
 - idna 1.1.0
 - percent-encoding 2.3.2
-- url 2.5.8
+- url 2.5.9
 
 ````text
 Copyright (c) 2013-2025 The rust-url developers
@@ -4178,6 +4186,8 @@ Used by:
 - linux-raw-sys 0.12.1
 - once_cell 1.21.4
 - pin-project-lite 0.2.17
+- portable-atomic 1.15.0
+- portable-atomic-util 0.2.8
 - proc-macro2 1.0.107
 - quote 1.0.47
 - rustix 1.1.6
@@ -4356,6 +4366,9 @@ Used by:
 - byteorder-lite 0.1.0
 - csv-core 0.1.13
 - csv 1.4.0
+- jiff 1.0.3
+- jiff-core 1.0.2
+- jiff-static 1.0.3
 - memchr 2.8.3
 
 ````text

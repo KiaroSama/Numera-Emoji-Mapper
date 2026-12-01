@@ -8,7 +8,7 @@ pub(super) struct Tree {
 }
 impl Tree {
     pub(super) fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
+        let root = crate::test_tmp_root().join(format!(
             "numera-language-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
