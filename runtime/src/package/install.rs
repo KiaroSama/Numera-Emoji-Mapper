@@ -332,7 +332,7 @@ mod tests {
         let root = scratch.0.join("package");
         package_fixture(&root);
         std::fs::create_dir(root.join(".locks")).unwrap();
-        std::fs::write(root.join(".locks/canonical_map.lock"), b"").unwrap();
+        std::fs::write(root.join(".locks/runtime.lock"), b"").unwrap();
         std::fs::write(root.join("state_emoji_bot.json"), b"{}").unwrap();
         verify(&root).unwrap();
         assert!(pristine(&root).is_err());
