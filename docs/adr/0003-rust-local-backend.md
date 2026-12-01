@@ -70,3 +70,7 @@ fixtures, recovery evidence, history and a verified current installation.
 
 See [native backend](../native-backend.md) for commands, installation boundaries,
 current evidence and remaining integrated acceptance requirements.
+
+## Current runtime
+
+The standalone Rust runtime replaced the compatibility bridge. The operator does not install Python or Python packages. See [ADR 0005](0005-standalone-rust-zero-python.md).

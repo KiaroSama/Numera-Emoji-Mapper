@@ -28,3 +28,7 @@ pack name is permanent once Telegram has it.
 - The rewrite changed every commit hash. GitHub still serves the pre-rewrite
   commits through existing pull-request references; only GitHub Support can
   remove those, and that was deliberately not requested.
+
+## Current runtime
+
+The standalone Rust CLI reads operator configuration from `.env`. The Cloudflare Worker still reads deployed variables and secret bindings; the identity boundary is unchanged. See [ADR 0005](0005-standalone-rust-zero-python.md).

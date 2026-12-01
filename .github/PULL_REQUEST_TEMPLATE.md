@@ -25,7 +25,7 @@ Closes #
 - [ ] Code comments and docs are in English and match the existing style.
 - [ ] Relevant Rust format, Clippy and guarded test checks pass; exact commands and limits are recorded.
 - [ ] Original test identities, categories and fault variants remain covered.
-- [ ] Browser changes: the real Chromium suite passes.
-- [ ] Worker changes: `npm run typecheck` and `npx vitest run` in `worker/` pass.
+- [ ] Browser changes: the real Chromium suite passes. Launcher changes: `node --test assets/tests/launcher-process.js` passes.
+- [ ] Worker changes: `npm run typecheck --prefix worker`, `npm test --prefix worker`, and `npm run test:workerd --prefix worker` pass.
 - [ ] Relevant workflow was tested with owned fixtures (general / crypto-coin), or limits are noted.
 - [ ] CI results refer to this exact source revision; pending checks are identified.

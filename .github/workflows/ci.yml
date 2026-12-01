@@ -25,6 +25,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  rust-advisories:
+    name: Rust dependency advisories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify tested source revision
+        run: test "$(git rev-parse HEAD)" = "$NUMERA_SOURCE_REVISION"
+      - name: Install cargo-audit
+        run: |
+          rustup toolchain install
+          rustup show active-toolchain
+          cargo install cargo-audit --version 0.23.0 --locked
+      - name: Audit Rust lockfiles
+        shell: bash
+        run: |
+          # Vulnerabilities fail the job; informational advisories such as unmaintained crates still warn.
+          cargo audit --file runtime/Cargo.lock
+          cargo audit --no-fetch --file tools/ci/Cargo.lock
+          cargo audit --no-fetch --file tools/test-inventory/Cargo.lock
+
   native-build:
     name: Rust build and tests (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
@@ -47,7 +71,7 @@ jobs:
             platform: windows-arm64
             triple: aarch64-pc-windows-msvc
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
@@ -61,8 +85,9 @@ jobs:
       - name: Select Rust compiler
         shell: bash
         run: |
-          rustup default 1.100.1
-          rustup component add rustfmt clippy --toolchain 1.100.1
+          rustup toolchain install
+          rustup show active-toolchain
+          rustup component add rustfmt clippy
       - name: Assert Rust host matches target platform
         shell: bash
         run: |
@@ -111,7 +136,7 @@ jobs:
           executable-path: runtime/target/release/numera-emoji.exe
       - name: Set up Node for Windows launcher contracts
         if: runner.os == 'Windows'
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
       - name: Windows source launcher process contracts
@@ -207,7 +232,7 @@ jobs:
           "runtime/target/release/numera-dev$suffix" benchmark-similarity --count 1500 --seed 321 --repeats 5
       - name: Upload standalone executables
         if: ${{ always() && steps.runtime-build.outcome == 'success' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rust-build-${{ matrix.platform }}
           path: |
@@ -222,7 +247,7 @@ jobs:
           if-no-files-found: error
       - name: Preserve CI diagnostics
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rust-diagnostics-${{ matrix.platform }}
           path: |
@@ -240,7 +265,7 @@ jobs:
       run:
         working-directory: worker
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
@@ -254,7 +279,7 @@ jobs:
           test "$(cat logs/checkpoint/source-revision.log)" = "$NUMERA_SOURCE_REVISION"
 
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
           cache: npm
@@ -268,12 +293,6 @@ jobs:
 
       - name: Type-check
         run: npm run typecheck
-
-      # The panel's classic scripts share one global scope and call each other
-      # by name; nothing else notices a rename that breaks another file until a
-      # browser runs that path. This job already has TypeScript installed.
-      - name: Type-check the panel scripts
-        run: npx tsc -p ../assets/jsconfig.json --noEmit
 
       # Worker requests are intercepted by the existing Vitest fixtures.
       - name: Unit tests (vitest)
@@ -310,7 +329,7 @@ jobs:
       run:
         working-directory: assets
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -321,28 +340,61 @@ jobs:
           mkdir -p logs/checkpoint
           git rev-parse HEAD > logs/checkpoint/source-revision.log
           test "$(cat logs/checkpoint/source-revision.log)" = "$NUMERA_SOURCE_REVISION"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: rust-build-linux-x64
           path: runtime/target/release
       - name: Restore native executable permission
         working-directory: ${{ github.workspace }}
         run: chmod +x runtime/target/release/numera-emoji
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: assets/package-lock.json
+          cache-dependency-path: |
+            assets/package-lock.json
+            worker/package-lock.json
       - name: Install locked browser tooling
         run: npm ci
-      - name: Install Chromium
+      - name: Install locked TypeScript tooling
+        working-directory: ${{ github.workspace }}
+        run: npm ci --prefix worker
+      - name: Type-check the panel and gallery scripts
+        working-directory: ${{ github.workspace }}
+        run: |
+          npx --prefix worker tsc -p assets/jsconfig.json --noEmit
+          npx --prefix worker tsc -p assets/jsconfig.gallery.json --noEmit
+      - name: Audit browser test dependencies
+        run: npm audit --audit-level=high
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright/
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('assets/package-lock.json') }}
+      - name: Install Chromium and system dependencies
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
+      - name: Install Chromium system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       - name: Record actual browser test discovery
         run: npx playwright test --list --reporter=json > ../logs/checkpoint/browser-inventory.json
+      - name: Cache Cargo dependency downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: cargo-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/test-inventory/Cargo.lock') }}
+          restore-keys: |
+            cargo-downloads-${{ runner.os }}-${{ runner.arch }}-
       - name: Verify actual browser and source-contract identities
         working-directory: ${{ github.workspace }}
         run: |
-          rustup default 1.100.1
+          rustup toolchain install
+          rustup show active-toolchain
           cargo run --manifest-path tools/test-inventory/Cargo.toml --locked -- --mode all --playwright-list logs/checkpoint/browser-inventory.json
       - name: Panel browser tests
         env:
@@ -350,7 +402,7 @@ jobs:
         run: npm test -- --reporter=line,json
       - name: Preserve browser diagnostics
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: panel-browser-diagnostics
           path: |
@@ -365,17 +417,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Verify tested source revision
         run: test "$(git rev-parse HEAD)" = "$NUMERA_SOURCE_REVISION"
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
       - name: Select Rust compiler for the launcher fixture
-        run: rustup default 1.100.1
+        run: rustup toolchain install
       # This exercises the legacy PowerShell host on Linux, not Windows desktop behavior.
       - name: Verify PowerShell archive and run launcher contracts
         shell: bash

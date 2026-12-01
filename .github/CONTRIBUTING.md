@@ -54,6 +54,7 @@ Browser tests use the real Rust server and Chromium:
 npm ci --prefix assets
 npx --prefix assets playwright install chromium
 npm test --prefix assets
+node --test assets/tests/launcher-process.js
 ```
 
 Run the separate Worker checks with its committed lockfile:
@@ -62,6 +63,7 @@ Run the separate Worker checks with its committed lockfile:
 npm ci --prefix worker
 npm run typecheck --prefix worker
 npm test --prefix worker
+npm run test:workerd --prefix worker
 ```
 
 For the panel's JavaScript type check, run

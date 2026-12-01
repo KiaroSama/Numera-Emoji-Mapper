@@ -30,3 +30,7 @@ The operator chose mandatory native computation over optional acceleration.
 The old runtime remains deployable from pre-port Git history for rollback.
 No persisted schema, normalized pixel hash, published id or saved intent changes,
 so rollback requires application restoration, not a data migration.
+
+## Current runtime
+
+Rust now owns both the exact similarity computation and its callers. The data identity and ordering decisions still apply; the Python extension boundary is historical. See [ADR 0005](0005-standalone-rust-zero-python.md).

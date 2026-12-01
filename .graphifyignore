@@ -19,8 +19,11 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 .mypy_cache/
-native/target/
-native/runtime/
+runtime/target/
+tools/*/target/
+bin/
+.cache/
+.locks/
 worker/.wrangler/
 private/
 .backups/
