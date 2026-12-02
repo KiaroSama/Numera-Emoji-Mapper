@@ -464,7 +464,7 @@ mod tests {
                 .unwrap();
             tree.attach_and_resume(&child).unwrap();
             loop {
-                tree.sample().unwrap();
+                let _ = tree.poll_sample().unwrap();
                 if let Some(status) = child.try_wait().unwrap() {
                     assert!(status.success(), "child {iteration} failed");
                     break;
@@ -484,7 +484,17 @@ mod tests {
             let root = child.id();
             let settlement = deadline.min(Instant::now() + CLEANUP);
             loop {
-                tree.record_members().unwrap();
+                match tree.poll_members().unwrap() {
+                    InventoryPoll::Ready(()) => {}
+                    InventoryPoll::Pending(reason) => {
+                        assert!(
+                            Instant::now() < settlement,
+                            "child {iteration} ({root}) left incomplete Job inventory: {reason}"
+                        );
+                        std::thread::sleep(Duration::from_millis(1));
+                        continue;
+                    }
+                }
                 let pinned = tree
                     .1
                     .lock()
