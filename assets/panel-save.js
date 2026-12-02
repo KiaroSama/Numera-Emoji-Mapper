@@ -328,7 +328,8 @@ function saveOrder() {
     markSelDirty();
 }
 // Poll for the server rather than waiting for the next drag to discover it is
-// gone -- the whole point is to find out while you can still act.
+// gone -- the whole point is to find out while you can still act. Flushes go
+// through the SAME schedule the timers use so a refused save keeps its backoff.
 let pingFlight = false;
 setInterval(async () => {
     if (pingFlight)
@@ -338,9 +339,6 @@ setInterval(async () => {
         const r = await fetch('/api/ping', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
         if (!r.ok)
             throw new Error(String(r.status));
-        // Through the SAME schedule the timers use. Calling flushOrder directly
-        // from here walked past the backoff entirely, so a refusal that had earned
-        // a 30-second wait was re-sent every five seconds instead.
         const now = Date.now();
         if (pendingOrder !== null && !orderStuck && !orderFlight && now >= orderNextAt) {
             await flushOrder(pendingOrder);
