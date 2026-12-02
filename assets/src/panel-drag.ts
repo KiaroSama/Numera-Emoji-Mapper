@@ -28,8 +28,13 @@ let aimedPack: number | null | undefined;
  *  an inline assignment because a test has no pointer -- it calls this and
  *  exercises the real arithmetic instead of copying it. */
 function aimAt(j: number, slot: number | undefined = undefined): void {
+  const prevAim = aimedPack;
   aimedPack = runPackAt(j + 1, carried);
-  if (slot !== undefined) moveCarried(slot);
+  if (slot !== undefined) {
+    const before = ITEMS.slice();
+    moveCarried(slot);
+    if (aimedPack !== prevAim && before.every((x, i) => x === ITEMS[i])) relayout();
+  }
   updateDragTarget();
 }
 
@@ -80,12 +85,24 @@ grid.addEventListener('dragover', (e: DragEvent) => {
   if (dragKey === null) return;
   e.preventDefault();
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-  const card = e.target instanceof Element ? e.target.closest<HTMLElement>('.card') : null;
+  const target = e.target instanceof Element ? e.target : null;
+  const sep = target?.closest<HTMLElement>('.packsep');
+  if (sep && sep.dataset.at) {
+    const at = Number(sep.dataset.at);
+    if (Number.isSafeInteger(at) && at >= 0 && at < ITEMS.length) {
+      aimAt(at, ITEMS[at].isLogo ? at + 1 : at);
+    }
+    return;
+  }
+  const card = target?.closest<HTMLElement>('.card') ?? null;
   const key = card?.dataset.key;
   if (!card || !key || carried.has(key)) return;   // over a card being carried
   const j = ITEMS.findIndex(x => x.key === key);
   if (j < 0) return;
-  if (ITEMS[j].isLogo) { aimedPack = null; clearDragTarget(); return; }
+  if (ITEMS[j].isLogo) {
+    if (ITEMS[j].pack != null) { aimAt(j, j + 1); return; }
+    aimedPack = null; clearDragTarget(); return;
+  }
   // Which SIDE of the tile the pointer is on decides before-or-after, so the
   // last slot of a row is reachable and the gesture reads the way it looks.
   const r = card.getBoundingClientRect();

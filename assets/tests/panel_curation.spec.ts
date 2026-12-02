@@ -22,6 +22,24 @@ test('test_panel_curation.CurationControls.test_toolbar_does_not_cover_brand_or_
       assert.ok(toolbar.x + toolbar.width <= save.x);
     });
   }
+  await test.step('top-bar shortcuts and distinct Hold accent render cleanly', async () => {
+    await expect(page.locator('#undo')).toContainText('(Ctrl+Z)');
+    await expect(page.locator('#redo')).toContainText('(Ctrl+Y)');
+    await expect(page.locator('#zoomOut')).toContainText('(Ctrl+-)');
+    await expect(page.locator('#zoomIn')).toContainText('(Ctrl++)');
+    await expect(page.locator('label[for="filterSearch"]')).toContainText('(/)');
+    await expect(page.locator('#filterReset')).toContainText('(Esc)');
+    await page.click('#selmode');
+    await expect(page.locator('#toHold')).toContainText('(H)');
+    const colors = await page.evaluate(() => ({
+      hold: getComputedStyle(document.getElementById('toHold') as Element).color,
+      sel: getComputedStyle(document.getElementById('selmode') as Element).color,
+      save: getComputedStyle(document.getElementById('save') as Element).backgroundColor,
+    }));
+    assert.equal(colors.hold, 'rgb(251, 146, 60)');
+    assert.notEqual(colors.hold, colors.sel);
+    assert.notEqual(colors.hold, colors.save);
+  });
 });
 
 test('test_panel_curation.CurationControls.test_shift_hold_unhold_and_history_restore_the_whole_gesture', async ({ panel }) => {
@@ -34,7 +52,7 @@ test('test_panel_curation.CurationControls.test_shift_hold_unhold_and_history_re
   await page.click('#toHold');
   assert.deepEqual(await page.locator('#holdCards .hcard').count(), 4);
   assert.deepEqual(await page.locator('#grid .card').count(), 8);
-  assert.deepEqual(await page.locator('.packsep .n').first().innerText(), '#1–#2');
+  assert.deepEqual(await page.locator('.packsep .n').first().innerText(), '2/200 · 198 free');
   await page.click('#undo');
   assert.deepEqual(await page.locator('#grid .card').count(), 12);
   assert.deepEqual(await page.locator('.card.picked').count(), 4);
@@ -539,14 +557,40 @@ test('test_panel_curation.ADroppedEmojiJoinsThePackItWasAimedAt.test_a_grid_to_g
     carried.add(it.key);
     aimAt(mid);
     moveCarried(mid);
+    const previewRuns = packStarts().starts.map(s => s.pack);
+    const previewSeps = document.querySelectorAll('#grid .packsep').length;
     const accepted = acceptDrop();
     commitDrag();
     endDrag(true);
-    return { accepted, pack: it.pack, runs: packStarts().starts.map(s => s.pack) };
+    return { accepted, pack: it.pack, previewRuns, previewSeps, runs: packStarts().starts.map(s => s.pack) };
   });
   assert.ok(moved.accepted);
+  assert.deepEqual(moved.previewRuns, [1, 2], 'mid-drag preview must not split the destination pack');
+  assert.equal(moved.previewSeps, 2, 'mid-drag preview must keep exactly two pack separators');
   assert.deepEqual(moved.pack, 2, 'a grid drag must re-stamp too');
   assert.deepEqual(moved.runs, [1, 2], 'the destination pack was split by the dropped card');
+
+  await test.step('per-pack 0..200 numbering resets per pack with logo at 0 and capacity labels', async () => {
+    const base = synth(6, { packs: [1, 1, 1, 2, 2, 2] });
+    const withLogos: SynthItem[] = [
+      { key: '__logo_1__', fmt: 'static', label: 'Brand logo', emoji: '', included: true, isLogo: true, pack: 1 },
+      ...base.slice(0, 3),
+      { key: '__logo_2__', fmt: 'static', label: 'Brand logo', emoji: '', included: true, isLogo: true, pack: 2 },
+      ...base.slice(3),
+    ];
+    const p2 = await open(panel, withLogos);
+    const seq = await p2.evaluate(() =>
+      [...grid.children]
+        .filter(n => n.classList.contains('card') || n.classList.contains('packsep'))
+        .map(n => n.classList.contains('packsep')
+          ? `${n.querySelector('span')?.textContent ?? ''}|${n.querySelector('.n')?.textContent ?? ''}`
+          : `#${n.querySelector('.pos')?.textContent ?? ''}`),
+    );
+    assert.deepEqual(seq, [
+      'Pack 1|4/200 · 196 free', '#0', '#1', '#2', '#3',
+      'Pack 2|4/200 · 196 free', '#0', '#1', '#2', '#3',
+    ]);
+  });
 });
 
 test('test_panel_curation.ADroppedEmojiJoinsThePackItWasAimedAt.test_a_drop_that_aimed_at_nothing_stamps_nothing', async ({ panel }) => {

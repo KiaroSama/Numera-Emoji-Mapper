@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.6.1] - 2026-12-02
+
+### Changed
+- Curate panel top-bar and filter controls now display active keyboard shortcuts in parentheses (`Ctrl+Z`, `Ctrl+Y`, `Ctrl+-`, `Ctrl++`, `H`, `/`, `Esc`).
+- Curate panel cards now reset numbering per pack (`0` for the pack logo, `1` through `200` for emoji) and pack dividers show per-pack usage and remaining free slots (`used/200 · N free` or `full`).
+- Styled the `→ Hold` button with a distinct warm orange accent so it stands apart from neighboring toolbar controls.
+
+### Fixed
+- Dragging emoji across pack boundaries now previews carried cards inside the aimed pack without splitting the destination pack mid-drag, and hovering a pack logo or pack divider resolves cleanly to that pack.
+- Native codec environment forwarding now resolves Windows mixed-case variable names (`Path`, `SystemRoot`, `windir`, `SystemDrive`, `EMOJI_FFMPEG_TIMEOUT`) case-insensitively, fixing `UnverifiedCodecError: codec PATH is missing` failures during panel video preview generation on Windows.
+
 ## [3.6.0] - 2026-12-01
 
 ### Added
