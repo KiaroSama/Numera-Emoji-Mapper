@@ -74,6 +74,7 @@ h1 .dot{color:var(--neon)}
 .switch[aria-pressed="true"]  .knob::after{transform:translateX(12px)}
 .switch[aria-pressed="false"] .knob{background:#f43f5e}
 #selmode{--btn:#f0abfc;--btnLine:#6b2d72;display:flex;align-items:center;gap:8px}
+#toHold{--btn:#fb923c;--btnLine:#8a3c12;background:#1c120a}
 button:disabled{opacity:.4;cursor:default;border-color:var(--line);box-shadow:none}
 button:disabled:hover{border-color:var(--line);box-shadow:none}
 /* Explicit line-height: the undo/redo arrow glyphs have a taller line box
@@ -202,6 +203,8 @@ body:not(.selmode) #toHold{display:none}
 .packsep img{width:2.6em;height:2.6em;border-radius:.6em;background:#1a1508;
              padding:2px;border:1px solid #5a4415}
 .packsep .n{opacity:.75;font-weight:400}
+.packsep.full .n{color:#fb7185;opacity:1}
+.packsep.over .n{color:#f43f5e;opacity:1;font-weight:700}
 /* The logo has no format, but it still gets an inner frame -- amber, to
    match its badge, so the two frames mean the same thing on every card. */
 .card.logo{cursor:default;border-color:#6b5316;--fmt:#fbbf24}
@@ -324,8 +327,8 @@ body.compact .glyph,body.compact .lbl,body.compact .sub{display:none}
     <h1>Numera Emoji Mapper <span class="dot">●</span> Curate</h1>
   </div>
   <div class="actions">
-    <button type="button" id="undo" title="Undo the last reorder or selection change (Ctrl+Z)" disabled>&#8630; Undo</button>
-    <button type="button" id="redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)" disabled>Redo &#8631;</button>
+    <button type="button" id="undo" aria-keyshortcuts="Control+z" title="Undo the last reorder or selection change (Ctrl+Z)" disabled>&#8630; Undo (Ctrl+Z)</button>
+    <button type="button" id="redo" aria-keyshortcuts="Control+y Control+Shift+z" title="Redo (Ctrl+Y or Ctrl+Shift+Z)" disabled>Redo (Ctrl+Y) &#8631;</button>
     <button type="button" id="resetAll" title="Restore order, holds, selection and view settings from the last successful Save">Reset all</button>
     <button type="button" id="importDraft" title="Load an exported draft back into the grid. Nothing is saved until you press Save.">Import draft</button>
     <input id="draftFile" type="file" accept="application/json,.json" hidden>
@@ -333,10 +336,10 @@ body.compact .glyph,body.compact .lbl,body.compact .sub{display:none}
     <button type="button" id="top" title="Jump to the first card">&#8593; Top</button>
     <button type="button" id="bot" title="Jump to the last card">&#8595; Bottom</button>
     <span class="sep"></span>
-    <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out: smaller cards, more emoji per screen (Ctrl+wheel down, Ctrl+minus)">&#8722;</button>
-    <input id="zoomReset" aria-label="Zoom percentage" type="text" inputmode="numeric" value="100%" autocomplete="off"
+    <button type="button" id="zoomOut" aria-label="Zoom out" aria-keyshortcuts="Control+-" title="Zoom out: smaller cards, more emoji per screen (Ctrl+wheel down, Ctrl+minus)">&#8722; (Ctrl+-)</button>
+    <input id="zoomReset" aria-label="Zoom percentage" aria-keyshortcuts="Control+0" type="text" inputmode="numeric" value="100%" autocomplete="off"
            title="Type a zoom percentage and press Enter. Double-click resets to 100% (Ctrl+0).">
-    <button type="button" id="zoomIn" aria-label="Zoom in" title="Zoom in: bigger cards (Ctrl+wheel up, Ctrl+plus)">+</button>
+    <button type="button" id="zoomIn" aria-label="Zoom in" aria-keyshortcuts="Control+=" title="Zoom in: bigger cards (Ctrl+wheel up, Ctrl+plus)">+ (Ctrl++)</button>
     <span class="sep"></span>
     <button type="button" id="all">Select all</button>
     <button type="button" id="none">Deselect all</button>
@@ -347,7 +350,7 @@ body.compact .glyph,body.compact .lbl,body.compact .sub{display:none}
     <button type="button" id="animAll" class="switch" aria-pressed="false" title="Animate every visible card instead of the 24 nearest the centre. Heavier."><span class="knob"></span><span id="animAllLabel">All visible: Off</span></button>
     <button type="button" id="videoReal" class="switch" aria-pressed="false" title="Play the original video files instead of light previews. Heavier."><span class="knob"></span><span id="videoRealLabel">Real video: Off</span></button>
     <button type="button" id="selmode" class="switch" aria-pressed="false" title="Pick several emoji and move them together. Drag from a pick box to select a run; drag a picked card to carry the whole set."><span class="knob"></span><span id="selLabel">Selection: Off</span></button>
-    <button type="button" id="toHold" title="Move every picked emoji to the holding area (excluded from the next publish, kept for later)">&#8594; Hold</button>
+    <button type="button" id="toHold" aria-keyshortcuts="h" title="Move every picked emoji to the holding area (excluded from the next publish, kept for later; H on a focused card)">&#8594; Hold (H)</button>
   </div>
   <div class="hright"><button type="button" id="save" class="primary">Save selection</button></div>
   <div class="status count"><b id="selCount">0</b>&nbsp;/ <span id="totCount">0</span> selected
@@ -358,7 +361,7 @@ body.compact .glyph,body.compact .lbl,body.compact .sub{display:none}
     <span id="dragTarget" class="drag-target" aria-live="polite" hidden></span>
   </div>
   <div id="filters" role="search" aria-label="Filter catalog emoji">
-    <label for="filterSearch">Search emoji</label>
+    <label for="filterSearch">Search emoji (/)</label>
     <input id="filterSearch" type="search" autocomplete="off" aria-keyshortcuts="/">
     <div role="group" aria-label="Format">
       <button type="button" data-filter="format" value="all" aria-pressed="true">All</button>
@@ -374,7 +377,7 @@ body.compact .glyph,body.compact .lbl,body.compact .sub{display:none}
     </div>
     <span id="filterCount" role="status"></span>
     <span id="filterReorder" hidden>Clear filters to reorder</span>
-    <button id="filterReset" type="button" aria-keyshortcuts="Escape" disabled>Reset filters</button>
+    <button id="filterReset" type="button" aria-keyshortcuts="Escape" disabled>Reset filters (Esc)</button>
   </div>
   <div id="holding">
     <span class="htitle">Holding (<b id="holdCount">0</b>) — drag an emoji here to park it; drag a parked one out to place it in a pack</span>

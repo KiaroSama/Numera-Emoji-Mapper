@@ -320,8 +320,7 @@ impl NativeMediaAdapter {
         if wall.is_zero() || idle.is_zero() {
             return Err("codec time budgets must be positive".into());
         }
-        let raw = environment
-            .get(std::ffi::OsStr::new("EMOJI_FFMPEG_TIMEOUT"))
+        let raw = crate::codec_process::env_lookup(environment, "EMOJI_FFMPEG_TIMEOUT")
             .map(|value| value.to_str().ok_or("codec timeout is not UTF-8"))
             .transpose()?;
         let budget = crate::codec_process::codec_budget(raw)?;
@@ -422,7 +421,7 @@ impl NativeMediaAdapter {
             "LANG",
             "LC_ALL",
         ] {
-            if let Some(value) = environment.get(std::ffi::OsStr::new(key)) {
+            if let Some(value) = crate::codec_process::env_lookup(environment, key) {
                 command.env(key, value);
             }
         }

@@ -160,6 +160,24 @@ pub(crate) async fn capture_settled_input(
         .into_legacy())
 }
 
+pub(crate) fn env_lookup<'a>(
+    environment: &'a std::collections::BTreeMap<std::ffi::OsString, std::ffi::OsString>,
+    name: &str,
+) -> Option<&'a std::ffi::OsStr> {
+    if let Some(value) = environment.get(std::ffi::OsStr::new(name)) {
+        return Some(value.as_os_str());
+    }
+    #[cfg(windows)]
+    {
+        for (key, value) in environment {
+            if key.to_str().is_some_and(|k| k.eq_ignore_ascii_case(name)) {
+                return Some(value.as_os_str());
+            }
+        }
+    }
+    None
+}
+
 pub(crate) async fn capture_outcome_input(
     root: &Path,
     tool: &Path,
@@ -168,7 +186,7 @@ pub(crate) async fn capture_outcome_input(
     input: Option<&Path>,
 ) -> Result<SettledCapture, String> {
     let environment = std::env::vars_os().collect::<std::collections::BTreeMap<_, _>>();
-    let raw = environment.get(std::ffi::OsStr::new("EMOJI_FFMPEG_TIMEOUT"));
+    let raw = env_lookup(&environment, "EMOJI_FFMPEG_TIMEOUT");
     let raw = raw
         .map(|value| value.to_str().ok_or("codec timeout is not UTF-8"))
         .transpose()?;
@@ -562,5 +580,29 @@ mod settled_tests {
             observed.into_legacy().err().unwrap(),
             "external video codec failed with exit unknown"
         );
+    }
+
+    #[test]
+    fn env_lookup_resolves_exact_and_windows_mixed_case_path() {
+        let mut env = std::collections::BTreeMap::new();
+        env.insert(
+            std::ffi::OsString::from("Path"),
+            std::ffi::OsString::from("C:\\Tools"),
+        );
+        env.insert(
+            std::ffi::OsString::from("EMOJI_FFMPEG_TIMEOUT"),
+            std::ffi::OsString::from("45"),
+        );
+        assert_eq!(
+            env_lookup(&env, "EMOJI_FFMPEG_TIMEOUT"),
+            Some(std::ffi::OsStr::new("45"))
+        );
+        #[cfg(windows)]
+        assert_eq!(
+            env_lookup(&env, "PATH"),
+            Some(std::ffi::OsStr::new("C:\\Tools"))
+        );
+        #[cfg(not(windows))]
+        assert_eq!(env_lookup(&env, "PATH"), None);
     }
 }

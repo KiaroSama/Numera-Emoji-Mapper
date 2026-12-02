@@ -221,10 +221,10 @@ function makeCard(it) {
 // following pack. That is why this is part of every layout and not just of a
 // reorder -- untick enough cards and a boundary really does move.
 function packStarts() {
-    return packStartsFor(ITEMS);
+    return packStartsFor(ITEMS, dragKey !== null ? aimedPack : undefined);
 }
 // The same projection serves the live grid and a proposed drop before it commits.
-function packStartsFor(items) {
+function packStartsFor(items, previewPack) {
     const logo = items.find(x => x.isLogo);
     const capacity = PER_SET - (logo ? 1 : 0); // items that fit beside the logo
     // An emoji already live in a pack knows WHICH pack (--with-pack sets it), and
@@ -242,10 +242,11 @@ function packStartsFor(items) {
         // it here put pack 5's marker one card below its own logo.
         if (byMembership) {
             if (it.included) {
-                // A run ends when the pack number changes. A candidate carries no
-                // pack and continues the run it was dropped into -- which is also
-                // where it will publish -- so `cur` is deliberately left alone.
-                const pk = it.pack != null ? it.pack : null;
+                // Carried cards preview in the aimed pack so cross-pack drags do not
+                // split the destination run mid-drag.
+                const pk = previewPack !== undefined && carried.has(it.key)
+                    ? previewPack
+                    : (it.pack != null ? it.pack : null);
                 if (pk !== null && (!starts.length || pk !== cur)) {
                     starts.push({ index: i, pack: pk });
                     cur = pk;
@@ -308,30 +309,55 @@ function layoutRows() {
     const visible = [];
     let visibleCount = 0;
     displayPos = new Array(ITEMS.length);
+    const logoIdx = logo ? ITEMS.indexOf(logo) : -1;
+    const multi = !filtered && starts.length >= 2;
+    const emojiByPack = multi ? new Map() : null;
+    const usedByPack = multi ? new Map() : null;
+    const hasLogoInPack = multi ? new Set() : null;
+    let runIdx = 0;
+    let singleSlot = 0;
     for (let i = 0; i < ITEMS.length; i++) {
         const it = ITEMS[i];
-        if (filtered ? matchesFilters(it) : it.included || it.isLogo) {
-            visible.push(i);
-            if (!it.isLogo)
-                visibleCount++;
+        if (!(filtered ? matchesFilters(it) : it.included || it.isLogo)) {
+            displayPos[i] = 0;
+            continue;
         }
-        displayPos[i] = visible.length;
+        visible.push(i);
+        if (!it.isLogo)
+            visibleCount++;
+        if (!multi || !emojiByPack || !usedByPack || !hasLogoInPack) {
+            displayPos[i] = (!filtered && starts.length) ? (it.isLogo ? 0 : ++singleSlot) : visible.length;
+            continue;
+        }
+        while (runIdx + 1 < starts.length && i >= starts[runIdx + 1].index)
+            runIdx++;
+        const pk = starts[runIdx].pack;
+        const packKey = pk != null ? pk : -(runIdx + 1);
+        usedByPack.set(packKey, (usedByPack.get(packKey) ?? 0) + 1);
+        if (it.isLogo) {
+            displayPos[i] = 0;
+            hasLogoInPack.add(packKey);
+        }
+        else {
+            const slot = (emojiByPack.get(packKey) ?? 0) + 1;
+            emojiByPack.set(packKey, slot);
+            displayPos[i] = slot;
+        }
     }
     updateFilterCount(visibleCount);
     // Only when there is more than one -- a single pack needs no divider.
     if (starts.length >= 2) {
         for (let p = 0; p < starts.length; p++) {
-            // Pack 1 opens at the head logo, which already sits above its first item.
-            const anchor = (p === 0 && logo) ? ITEMS.indexOf(logo) : starts[p].index;
-            const to = p + 1 < starts.length ? displayPos[starts[p + 1].index] - 1 : visible.length;
+            const anchor = (p === 0 && logoIdx >= 0) ? logoIdx : starts[p].index;
             const pk = starts[p].pack;
-            // `run` is the marker's identity, and the label is NOT: live membership
-            // can revisit a pack, so 1, 2, 1 is three runs carrying two labels.
+            const packKey = pk != null ? pk : -(p + 1);
+            const hasLogo = hasLogoInPack ? hasLogoInPack.has(packKey) : false;
+            const used = (usedByPack?.get(packKey) ?? 0) + ((logo && logo.pack == null && !hasLogo) ? 1 : 0);
+            const free = Math.max(0, PER_SET - used);
+            const over = Math.max(0, used - PER_SET);
             sepAt.set(anchor, {
-                run: p,
-                title: pk != null ? 'Pack ' + pk : 'Pack ' + (p + 1),
-                from: displayPos[starts[p].index],
-                to,
+                run: p, title: pk != null ? 'Pack ' + pk : 'Pack ' + (p + 1), pack: pk,
+                from: hasLogo ? 0 : 1, to: emojiByPack?.get(packKey) ?? 0, used, free, over,
             });
         }
     }
@@ -415,13 +441,17 @@ function sepNode(row) {
         box.appendChild(el('span', 'n', ''));
         seps[row.sep.run] = box;
     }
-    // Both written every render: a run keeps its element while the label and the
-    // range it spans move with the arrangement.
+    const { sep } = row;
+    box.dataset.at = String(row.at);
+    box.dataset.pack = sep.pack != null ? String(sep.pack) : '';
     const titleSpan = box.querySelector('span');
     if (titleSpan)
-        titleSpan.textContent = row.sep.title;
+        titleSpan.textContent = sep.title;
+    const tail = sep.over > 0 ? `${sep.over} over` : (sep.free === 0 ? 'full' : `${sep.free} free`);
     if (box.lastChild)
-        box.lastChild.textContent = `#${row.sep.from}–#${row.sep.to}`;
+        box.lastChild.textContent = `${sep.used}/${PER_SET} · ${tail}`;
+    box.classList.toggle('full', sep.free === 0 && sep.over === 0);
+    box.classList.toggle('over', sep.over > 0);
     return box;
 }
 function mount(k) {

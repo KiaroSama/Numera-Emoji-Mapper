@@ -177,7 +177,7 @@ test(id('F03EveryRunHasItsOwnSeparator', 'test_F03_each_marker_sits_at_the_head_
         ? (n.querySelector('span')?.textContent ?? '')
         : '#' + (n.querySelector('.pos')?.textContent ?? '')),
   );
-  expect(laidOut).toEqual(['Pack 1', '#1', '#2', 'Pack 2', '#3', '#4', 'Pack 1', '#5', '#6']);
+  expect(laidOut).toEqual(['Pack 1', '#1', '#2', 'Pack 2', '#1', '#2', 'Pack 1', '#3', '#4']);
 });
 
 test(id('F03EveryRunHasItsOwnSeparator', 'test_F03_reordering_keeps_one_marker_per_run'), async ({ panel }) => {

@@ -82,7 +82,7 @@ interface TestHoldRun {
 }
 
 interface TestPanelRow {
-  sep?: { run: number; title: string; from: number; to: number };
+  sep?: { run: number; title: string; pack: number | null; from: number; to: number; used: number; free: number; over: number };
   start?: number;
   end?: number;
   indices?: number[];

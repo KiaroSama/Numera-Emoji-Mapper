@@ -28,9 +28,14 @@ let aimedPack;
  *  an inline assignment because a test has no pointer -- it calls this and
  *  exercises the real arithmetic instead of copying it. */
 function aimAt(j, slot = undefined) {
+    const prevAim = aimedPack;
     aimedPack = runPackAt(j + 1, carried);
-    if (slot !== undefined)
+    if (slot !== undefined) {
+        const before = ITEMS.slice();
         moveCarried(slot);
+        if (aimedPack !== prevAim && before.every((x, i) => x === ITEMS[i]))
+            relayout();
+    }
     updateDragTarget();
 }
 const dragTarget = requireEl('dragTarget');
@@ -95,7 +100,16 @@ grid.addEventListener('dragover', (e) => {
     e.preventDefault();
     if (e.dataTransfer)
         e.dataTransfer.dropEffect = 'move';
-    const card = e.target instanceof Element ? e.target.closest('.card') : null;
+    const target = e.target instanceof Element ? e.target : null;
+    const sep = target?.closest('.packsep');
+    if (sep && sep.dataset.at) {
+        const at = Number(sep.dataset.at);
+        if (Number.isSafeInteger(at) && at >= 0 && at < ITEMS.length) {
+            aimAt(at, ITEMS[at].isLogo ? at + 1 : at);
+        }
+        return;
+    }
+    const card = target?.closest('.card') ?? null;
     const key = card?.dataset.key;
     if (!card || !key || carried.has(key))
         return; // over a card being carried
@@ -103,6 +117,10 @@ grid.addEventListener('dragover', (e) => {
     if (j < 0)
         return;
     if (ITEMS[j].isLogo) {
+        if (ITEMS[j].pack != null) {
+            aimAt(j, j + 1);
+            return;
+        }
         aimedPack = null;
         clearDragTarget();
         return;

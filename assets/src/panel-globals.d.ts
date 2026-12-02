@@ -34,8 +34,12 @@ interface PackStart {
 interface SepInfo {
   run: number;
   title: string;
+  pack: number | null;
   from: number;
   to: number;
+  used: number;
+  free: number;
+  over: number;
 }
 
 interface SepRow {
