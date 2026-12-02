@@ -85,31 +85,25 @@ pub(crate) async fn exercise(
         #[cfg(windows)]
         {
             // CREATE_NO_WINDOW console children attach a hidden conhost.exe inside the Job,
-            // which on Windows ARM64 VMs may receive one 15.625ms (156,250 * 100ns) kernel
-            // clock tick while parked. One tick cannot sustain a 600ms idle timer across 1.8s.
+            // which on Windows VMs may receive one 15.625ms (156,250 * 100ns) scheduler
+            // clock tick (charged to user or kernel time) while parked. One tick cannot
+            // sustain a 600ms idle timer across 1.8s.
             assert_eq!(witness.before.len(), 5, "{case:?}: unexpected sample shape");
             assert_eq!(witness.after.len(), 5, "{case:?}: unexpected sample shape");
             assert_eq!(
-                (
-                    witness.before[0],
-                    witness.before[2],
-                    witness.before[3],
-                    witness.before[4],
-                ),
-                (
-                    witness.after[0],
-                    witness.after[2],
-                    witness.after[3],
-                    witness.after[4],
-                ),
-                "{case:?}: user CPU, Job IO, or process count changed: before={:?} after={:?}",
+                (witness.before[2], witness.before[3], witness.before[4]),
+                (witness.after[2], witness.after[3], witness.after[4]),
+                "{case:?}: Job IO or process count changed: before={:?} after={:?}",
                 witness.before,
                 witness.after
             );
             assert!(
-                witness.after[1] >= witness.before[1]
-                    && witness.after[1] - witness.before[1] <= 156_250,
-                "{case:?}: kernel time moved by more than one Windows clock tick: before={:?} after={:?}",
+                witness.after[0] >= witness.before[0]
+                    && witness.after[1] >= witness.before[1]
+                    && (witness.after[0] - witness.before[0])
+                        .saturating_add(witness.after[1] - witness.before[1])
+                        <= 156_250,
+                "{case:?}: CPU time moved by more than one Windows clock tick: before={:?} after={:?}",
                 witness.before,
                 witness.after
             );
