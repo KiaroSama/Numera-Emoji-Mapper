@@ -60,6 +60,29 @@ pub fn packs_named(data: &std::path::Path, wanted: &[u64]) -> Result<Value> {
     Ok(json!(out))
 }
 
+/// Infer the single owning bot username offline from published Telegram set names (`*_by_<bot>`).
+/// Returns `None` when no sets are present, any name lacks a valid suffix, or owners differ.
+pub fn bot_from_keep_sets(keep: &Value) -> Option<String> {
+    let names = keep.as_object()?;
+    if names.is_empty() {
+        return None;
+    }
+    let mut found: Option<String> = None;
+    for set_name in names.keys() {
+        let (_, suffix) = set_name.rsplit_once("_by_")?;
+        let candidate = suffix.trim().to_lowercase();
+        if candidate.is_empty() {
+            return None;
+        }
+        match &found {
+            None => found = Some(candidate),
+            Some(prev) if prev == &candidate => {}
+            Some(_) => return None,
+        }
+    }
+    found
+}
+
 pub fn copy_id(label: &str) -> String {
     let Some(raw) = label.strip_prefix("premium-id:") else {
         return String::new();

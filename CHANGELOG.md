@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.6.2] - 2026-12-03
+
+### Fixed
+- Curate now infers the owning bot username offline from published Telegram set names (`*_by_<bot>`) in `keep_sets` when `--bot-username` is omitted and `getMe` has not returned yet, ensuring per-pack brand logos appear immediately on first load and offline while keeping unknown or unlisted bots hidden.
+
 ## [3.6.1] - 2026-12-02
 
 ### Changed

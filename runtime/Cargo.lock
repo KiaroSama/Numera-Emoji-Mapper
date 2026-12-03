@@ -1257,7 +1257,7 @@ dependencies = [
 
 [[package]]
 name = "numera-emoji-runtime"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "aws-lc-rs",
  "axum",

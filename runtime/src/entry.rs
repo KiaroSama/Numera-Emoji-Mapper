@@ -530,7 +530,12 @@ fn start_panel_with_browser(
     if !packs.is_empty() && keep.as_object().is_none_or(|v| v.is_empty()) {
         return Err("no published pack matches requested indices".into());
     }
-    let bot = options["bot"].as_str().unwrap_or("").to_lowercase();
+    let mut bot = options["bot"].as_str().unwrap_or("").to_lowercase();
+    if bot.is_empty()
+        && let Some(inferred) = _native::panel_view::bot_from_keep_sets(&keep)
+    {
+        bot = inferred;
+    }
     let logo = config.logo_path(false)?;
     let branded =
         config.logo_bots(false)?.contains(&bot) && logo.as_ref().is_some_and(|p| p.is_file());
