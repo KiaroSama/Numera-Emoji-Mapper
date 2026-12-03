@@ -128,6 +128,42 @@ fn view_logo_hidden_when_bot_unknown() {
     assert_eq!(v["view"].as_array().unwrap().len(), 3);
 }
 
+#[test]
+fn view_logo_inferred_offline_from_published_keep_sets() {
+    let d = support::Data::new(3);
+    let logo = d.root.join("logo.png");
+    support::png(&logo, [10, 20, 30, 255], 40);
+    let env = BTreeMap::from([
+        ("NUMERA_EMOJI_MAPPER_NO_DOTENV".into(), "1".into()),
+        ("BRAND_LOGO_BOTS".into(), "YourEmojiBot".into()),
+        ("BRAND_LOGO_PATH".into(), logo.to_str().unwrap().into()),
+    ]);
+    let config = runtime::config::Config::load_with_environment(d.root.clone(), &env).unwrap();
+    let check = |keep: Value| -> bool {
+        let mut p = d.panel(support::options());
+        p.options["logo_path"] = json!(config.logo_path(false).unwrap());
+        p.options["keep_sets"] = keep;
+        p.branding = Some((
+            "must-not-contact-api".into(),
+            "http://127.0.0.1:9".into(),
+            config.logo_bots(false).unwrap(),
+        ));
+        view_options(&p).unwrap()["branded"]
+            .as_bool()
+            .unwrap_or(false)
+    };
+    assert!(check(json!({
+        "cryptoemoji1_by_YourEmojiBot": 1,
+        "cryptoemoji2_by_YourEmojiBot": 2
+    })));
+    assert!(!check(json!({"coin1_by_YourCoinEmojiBot": 1})));
+    assert!(!check(json!({
+        "cryptoemoji1_by_YourEmojiBot": 1,
+        "coin1_by_YourCoinEmojiBot": 2
+    })));
+    assert!(!check(json!({})));
+}
+
 struct Gate {
     entered: mpsc::Sender<()>,
     release: Mutex<mpsc::Receiver<()>>,

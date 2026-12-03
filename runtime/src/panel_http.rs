@@ -131,12 +131,18 @@ fn render_template(template: &str, values: &[(&str, String)]) -> String {
 fn view_options(panel: &Panel) -> Result<Value, String> {
     let mut options = panel.options.clone();
     if let Some((_, _, bots)) = &panel.branding {
-        let bot = panel
+        let detected = panel
             .detected_bot
             .lock()
-            .map_err(|_| "branding lock poisoned")?;
+            .map_err(|_| "branding lock poisoned")?
+            .to_lowercase();
+        let bot = if detected.is_empty() {
+            panel_view::bot_from_keep_sets(&options["keep_sets"]).unwrap_or_default()
+        } else {
+            detected
+        };
         options["branded"] = json!(
-            bots.contains(&bot.to_lowercase())
+            bots.contains(&bot)
                 && options["logo_path"]
                     .as_str()
                     .is_some_and(|p| Path::new(p).is_file())
