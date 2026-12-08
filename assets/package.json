@@ -9,7 +9,7 @@
     "test:browser": "playwright test panel_browser panel_queues panel_curation panel_perf"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "pngjs": "7.0.0"
   }
 }
