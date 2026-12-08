@@ -147,7 +147,7 @@ jobs:
         run: |
           cargo test --config tests/runtime-tests.toml --manifest-path runtime/Cargo.toml --locked --release --no-fail-fast \
             --test supplemental_ci -- --test-threads=1 2>&1 | tee logs/checkpoint/ci-regressions.log
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: inputs.validation_scope == 'panel-browser'
         with:
           node-version: "24"
