@@ -24,6 +24,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function isTgSentMessage(value: unknown): value is TgSentMessage {
+    return (
+        isRecord(value) &&
+        typeof value.message_id === "number" &&
+        Number.isSafeInteger(value.message_id) &&
+        value.message_id >= 0 &&
+        isRecord(value.chat) &&
+        Number.isSafeInteger(value.chat.id)
+    );
+}
+
 export class BotApiError extends Error {
     constructor(
         readonly method: string,
@@ -156,20 +167,10 @@ export class Telegram {
         // A TypeScript cast cannot prove a message was sent. An absent identifier
         // used to become null in /publish's successful message_ids response.
         // Zero remains valid for messages Telegram has scheduled for delivery.
-        if (
-            !isRecord(result) ||
-            typeof result.message_id !== "number" ||
-            !Number.isSafeInteger(result.message_id) ||
-            result.message_id < 0 ||
-            !isRecord(result.chat) ||
-            !Number.isSafeInteger(result.chat.id)
-        ) {
+        if (!isTgSentMessage(result)) {
             throw new BotApiError("sendMessage", "invalid sendMessage result");
         }
-        return {
-            message_id: result.message_id,
-            chat: { id: Number(result.chat.id) },
-        };
+        return result;
     }
 }
 

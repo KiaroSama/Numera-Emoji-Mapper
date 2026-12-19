@@ -123,7 +123,7 @@ than treating an installed package or successful discovery as acceptance.
 
 TGS/Lottie preview rendering now uses the pure-Rust, zero-dependency
 [`tlottie`](https://github.com/dkaraush/tlottie) crate (`v1.0.7`, MIT, pinned to
-revision `8f2bbb5555be666a04dcd8c38ba9ab9b6347cca7`), replacing the previously
+revision `b6488610e87b568b58786af51c06d6c81acc57e1`), replacing the previously
 vendored C++ `rlottie` source tree and `cmake` build dependency. `tlottie` is
 specifically built and benchmarked for Telegram vector Lottie animations, ships
 runtime-dispatched SSE2/AVX2/AVX-512/NEON kernels with strict resource limits,

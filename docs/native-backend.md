@@ -25,7 +25,7 @@ The native media stack consists of:
 
 TGS/Lottie rendering uses the pure-Rust, zero-dependency `tlottie` crate (`v1.0.7`,
 MIT, pinned to `dkaraush/tlottie` revision
-`8f2bbb5555be666a04dcd8c38ba9ab9b6347cca7`). Its license is bundled at
+`b6488610e87b568b58786af51c06d6c81acc57e1`). Its license is bundled at
 [`runtime/licenses/tlottie/LICENSE`](../runtime/licenses/tlottie/LICENSE). These
 native libraries compile into the application; end users do not install their
 language runtimes. FFmpeg and FFprobe remain external executables for video

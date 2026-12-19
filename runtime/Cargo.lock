@@ -2167,7 +2167,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 [[package]]
 name = "tlottie"
 version = "1.0.7"
-source = "git+https://github.com/dkaraush/tlottie?rev=8f2bbb5555be666a04dcd8c38ba9ab9b6347cca7#8f2bbb5555be666a04dcd8c38ba9ab9b6347cca7"
+source = "git+https://github.com/dkaraush/tlottie?rev=b6488610e87b568b58786af51c06d6c81acc57e1#b6488610e87b568b58786af51c06d6c81acc57e1"
 
 [[package]]
 name = "tokio"

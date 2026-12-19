@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Regression tests for numbered pack logo anchoring across `intent::overlay`, `POST /order`, drag-and-drop, and undo/redo, plus accessibility/responsive checks in Playwright.
 
 ### Changed
-- Replaced vendored C++ `rlottie` and the `cmake` build dependency with the pure-Rust, zero-dependency `tlottie` crate (`v1.0.7`, MIT, `dkaraush/tlottie` rev `8f2bbb5555be666a04dcd8c38ba9ab9b6347cca7`), eliminating `unsafe` C++ FFI and bundling `runtime/licenses/tlottie/LICENSE`.
+- Replaced vendored C++ `rlottie` and the `cmake` build dependency with the pure-Rust, zero-dependency `tlottie` crate (`v1.0.7`, MIT, `dkaraush/tlottie` rev `b6488610e87b568b58786af51c06d6c81acc57e1`), eliminating `unsafe` C++ FFI and bundling `runtime/licenses/tlottie/LICENSE`.
 - Marked generated browser scripts (`assets/pack-gallery.js`, `assets/panel-*.js`) as `linguist-generated=true` in `.gitattributes`.
 - Inlined `assets/pack-gallery.css` verbatim into `runtime/src/pack_gallery_style.rs` and removed the standalone CSS file.
 - Upgraded `actions/setup-node` to `v7.2.0`, `@playwright/test` to `1.66.0`, `@cloudflare/workers-types` to `^5.20261210.1`, `wrangler` to `^4.173.1`, and Rust crates (`serde_json` `1.0.157`, `serde` `1.0.230`, `sha2` `0.11.3`, `jiff` `1.1.1`, `find-msvc-tools` `0.1.18`, `pin-project-lite` `0.2.19`) to address Dependabot updates and RustSec advisories (`RUSTSEC-2026-0649`, `RUSTSEC-2026-0659`). Kept `windows-sys = "=0.61.2"` because `0.101.0` failed linking on Windows CI.

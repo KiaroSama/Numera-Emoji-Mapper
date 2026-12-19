@@ -51,7 +51,7 @@ mozjpeg = { version = "=0.10.13", default-features = false }
 resvg = "=0.50.0"
 flate2 = { version = "=1.1.11", default-features = false, features = ["zlib-rs"] }
 ryu = "=1.0.23"
-tlottie = { git = "https://github.com/dkaraush/tlottie", rev = "8f2bbb5555be666a04dcd8c38ba9ab9b6347cca7" }
+tlottie = { git = "https://github.com/dkaraush/tlottie", rev = "b6488610e87b568b58786af51c06d6c81acc57e1" }
 
 [target.'cfg(windows)'.build-dependencies]
 find-msvc-tools = "=0.1.18"

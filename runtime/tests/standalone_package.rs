@@ -131,20 +131,16 @@ fn extracted_installed_runtime_converts_offline_without_python_or_build_sources(
             "operator entry point must be the Rust executable: {name}"
         );
     }
-    for member in ["LICENSE"] {
-        let packaged = package_root.join("licenses/tlottie").join(member);
-        let original = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("licenses/tlottie")
-            .join(member);
-        assert_eq!(
-            std::fs::read(&packaged).unwrap(),
-            std::fs::read(original).unwrap()
-        );
-        assert_eq!(
-            metadata["files"][format!("licenses/tlottie/{member}")],
-            package::digest(&packaged).unwrap()
-        );
-    }
+    let packaged = package_root.join("licenses/tlottie/LICENSE");
+    let original = Path::new(env!("CARGO_MANIFEST_DIR")).join("licenses/tlottie/LICENSE");
+    assert_eq!(
+        std::fs::read(&packaged).unwrap(),
+        std::fs::read(original).unwrap()
+    );
+    assert_eq!(
+        metadata["files"]["licenses/tlottie/LICENSE"],
+        package::digest(&packaged).unwrap()
+    );
     let destination = scratch.0.join("installed application");
     let executable = package::install(&package_root, &destination).unwrap();
     std::fs::remove_dir_all(source).unwrap();
