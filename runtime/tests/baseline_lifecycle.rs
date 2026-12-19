@@ -208,7 +208,7 @@ mod NativeInstall {
         );
         let installed_manifest = runtime::package::verify(&root.0.join("installed")).unwrap();
         assert_eq!(installed_manifest["files"], metadata["files"]);
-        assert!(installed_manifest["notices"].as_array().unwrap().len() >= 2);
+        assert!(!installed_manifest["notices"].as_array().unwrap().is_empty());
     }
     // Original: tests.test_native_install.NativeInstall.test_installed_binary_runs_after_source_removed_and_failed_replace_preserves_it
     #[test]

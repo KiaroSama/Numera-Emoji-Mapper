@@ -165,7 +165,7 @@ fn browser_job_claims_every_discovered_spec_automatically() {
             .unwrap();
     assert_eq!(package["scripts"]["test"], "playwright test");
     let config = std::fs::read_to_string(root().join("assets/playwright.config.ts")).unwrap();
-    assert!(config.contains("testDir: './tests'"));
+    assert!(config.contains("testDir: \"./tests\"") || config.contains("testDir: './tests'"));
     assert!(!config.contains("testMatch:"));
     assert!(!config.contains("testIgnore:"));
     for filtered in [

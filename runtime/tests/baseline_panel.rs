@@ -97,7 +97,7 @@ fn logging_every_served_script_is_an_accepted_log_source() {
             204
         );
         assert!(
-            holding.contains(&format!("'{name}'")),
+            holding.contains(&format!("'{name}'")) || holding.contains(&format!("\"{name}\"")),
             "{name} missing from known scripts"
         );
     }

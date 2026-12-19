@@ -489,7 +489,11 @@ fn guard_a_restarted_panel_does_not_strand_the_page() {
 fn guard_the_browser_asks_before_closing_on_unsaved_work() {
     let script = support::script();
     assert!(script.contains("beforeunload"));
-    let guard = &script[script.find("addEventListener('beforeunload'").unwrap()..];
+    let guard_start = script
+        .find("addEventListener(\"beforeunload\"")
+        .or_else(|| script.find("addEventListener('beforeunload'"))
+        .unwrap();
+    let guard = &script[guard_start..];
     assert!(
         guard
             .chars()

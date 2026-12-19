@@ -103,8 +103,15 @@ fn view_the_view_carries_the_id_for_the_page() {
 #[test]
 fn view_the_page_stops_the_click_before_the_toggle() {
     let script = support::scripts(&support::project());
-    let copy = script.find("closest('.copyable')").unwrap();
-    let toggle = copy - 400 + script[copy - 400..].find("closest('.card')").unwrap();
+    let copy = script
+        .find("closest(\".copyable\")")
+        .or_else(|| script.find("closest('.copyable')"))
+        .unwrap();
+    let toggle = copy - 400
+        + script[copy - 400..]
+            .find("closest(\".card\")")
+            .or_else(|| script[copy - 400..].find("closest('.card')"))
+            .unwrap();
     assert!(copy < toggle);
     assert!(
         script[copy..]

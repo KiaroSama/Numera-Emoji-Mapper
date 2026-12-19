@@ -644,6 +644,44 @@ mod test_native_preview_codec {
                 let output = t.join(&format!("preview-{index}.webp"));
                 let result=rt::codec_worker::execute_typed_at(Some(&t.0),&json!({"operation":"preview","source":source,"format":row["format"],"key":format!("fixture:{}",row["format"].as_str().unwrap()),"fps":row["fps"],"size":row["size"],"still":row["still"],"output":output})).unwrap();
                 let actual = std::fs::read(&output).unwrap();
+                if row["format"] == "animated" {
+                    // Pure-Rust tlottie replaces legacy rlottie-python; verify container,
+                    // frame count, dimensions, timing, and analytic red-circle geometry.
+                    assert_eq!(result, json!({"bytes": actual.len()}));
+                    let got = raster::decode_animation(&actual, Default::default()).unwrap();
+                    let want = raster::decode_animation(&expected, Default::default()).unwrap();
+                    assert_eq!(got.loop_count, want.loop_count);
+                    assert_eq!(got.frames.len(), want.frames.len());
+                    let size = row["size"].as_u64().unwrap() as f64;
+                    let center = size / 2.;
+                    let radius = 102.5 * size / 512.;
+                    let expected_area = std::f64::consts::PI * radius * radius;
+                    for (frame_idx, (g, w)) in got.frames.iter().zip(want.frames.iter()).enumerate()
+                    {
+                        assert_eq!(g.rgba.dimensions(), w.rgba.dimensions());
+                        assert_eq!(g.duration_ms, w.duration_ms);
+                        let mut alpha_area = 0.;
+                        for (x, y, pixel) in g.rgba.enumerate_pixels() {
+                            let distance =
+                                (f64::from(x) + 0.5 - center).hypot(f64::from(y) + 0.5 - center);
+                            alpha_area += f64::from(pixel[3]) / 255.;
+                            if distance < radius - 1.5 {
+                                assert_eq!(pixel[3], 255, "frame {frame_idx} interior ({x},{y})");
+                                assert!(
+                                    pixel[0] >= 220 && pixel[1] <= 40 && pixel[2] <= 40,
+                                    "frame {frame_idx} interior color ({x},{y}): {pixel:?}"
+                                );
+                            } else if distance > radius + 1.5 {
+                                assert_eq!(pixel[3], 0, "frame {frame_idx} exterior ({x},{y})");
+                            }
+                        }
+                        assert!(
+                            (alpha_area - expected_area).abs() <= expected_area * 0.03,
+                            "frame {frame_idx} area {alpha_area} expected {expected_area} for {row}"
+                        );
+                    }
+                    continue;
+                }
                 #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
                 if row["format"] == "video" {
                     assert_eq!(result, json!({"bytes": actual.len()}));
