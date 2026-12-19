@@ -101,6 +101,7 @@ mod lifecycle {
             "DYLD_LIBRARY_PATH",
             "DYLD_FALLBACK_LIBRARY_PATH",
             "PYTHONHOME",
+            "LLVM_PROFILE_FILE",
             "NUMERA_RUNTIME_TEST_ADMISSION",
         ] {
             if let Some(value) = std::env::var_os(key) {

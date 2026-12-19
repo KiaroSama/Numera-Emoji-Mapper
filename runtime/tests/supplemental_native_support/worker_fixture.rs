@@ -73,6 +73,7 @@ pub fn test_environment() -> BTreeMap<String, String> {
         "LANG",
         "LC_ALL",
         "LD_LIBRARY_PATH",
+        "LLVM_PROFILE_FILE",
         "NUMERA_RUNTIME_TEST_ADMISSION",
     ] {
         if let Ok(value) = std::env::var(name) {

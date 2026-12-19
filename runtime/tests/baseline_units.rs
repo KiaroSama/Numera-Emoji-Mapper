@@ -494,7 +494,7 @@ mod native_similarity_prerequisites {
             .env("PATH", "")
             .env(MARKER, &t.0)
             .current_dir(&t.0);
-        for key in ["SystemRoot", "WINDIR"] {
+        for key in ["SystemRoot", "WINDIR", "LLVM_PROFILE_FILE"] {
             if let Some(value) = std::env::var_os(key) {
                 command.env(key, value);
             }

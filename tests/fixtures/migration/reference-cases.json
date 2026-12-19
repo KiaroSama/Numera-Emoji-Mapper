@@ -2160,7 +2160,7 @@
         "file": "runtime/tests/baseline_ci_coverage.rs",
         "target": "baseline_ci_coverage",
         "function": "browser_job_claims_every_discovered_spec_automatically",
-        "body_sha256": "8cb599946eefc7414a1d5c8d3c6be8f8e319a835d4255faab55bae92fb40063d"
+        "body_sha256": "42531894f153030444d17f870a4d3763f27e01c42a2e9b4d8af9a6a50a17c984"
       }
     },
     {
@@ -11042,7 +11042,7 @@
         "file": "runtime/tests/baseline_lifecycle.rs",
         "target": "baseline_lifecycle",
         "function": "NativeInstall::test_checkout_extension_keeps_repaired_wheel_libraries",
-        "body_sha256": "8c92e89b06f74fccd229aa52dd5bf7c261c04a6318cfb0339785c3f7c356a228"
+        "body_sha256": "23160e9f9f309946096ed711c155685dbdd8575853ad7ac781d4822830d26212"
       }
     },
     {
@@ -11432,7 +11432,7 @@
         "file": "runtime/tests/baseline_video.rs",
         "target": "baseline_video",
         "function": "test_native_preview_codec::native_preview_codec::test_static_and_lottie_preview_bytes_match_source",
-        "body_sha256": "d724bd2ebd9d586ce2b8152897323c4d75122dc53c5cbe857dba4f7befb46911"
+        "body_sha256": "be5a0b33d2bdc67d7b9ee0fbab024dfd72aa6e0d85fcc54a2b60ff821d880a54"
       }
     },
     {
@@ -11874,7 +11874,7 @@
         "file": "runtime/tests/baseline_units.rs",
         "target": "baseline_units",
         "function": "native_similarity_prerequisites::test_installer_fails_usefully_without_rust",
-        "body_sha256": "32c976d18b1d8ac9c6b40663dbcb557f965b5532b52469b4fb0c29eda870a69f"
+        "body_sha256": "e2261183bc84547a29f91b77ec80277ba0f65a299d165874494a7ced50215dfe"
       }
     },
     {
@@ -15916,7 +15916,7 @@
         "file": "runtime/tests/baseline_panel_support/mutation_guard.rs",
         "target": "baseline_panel",
         "function": "mutation_guard::guard_the_browser_asks_before_closing_on_unsaved_work",
-        "body_sha256": "ae826f13a996413436ae20b8d9234814d17440365ff45c48aca292cbe5c97af0"
+        "body_sha256": "37e68a101ffeee2c65b5bc46229ca612549a16f8bfef9311f017d588e6dc5dae"
       }
     },
     {
@@ -16856,7 +16856,7 @@
         "file": "runtime/tests/baseline_panel.rs",
         "target": "baseline_panel",
         "function": "logging_every_served_script_is_an_accepted_log_source",
-        "body_sha256": "c80e0b4ce523f4f190effe3ba7e7ce9d313a9c8eefd0a9ef6c666ac055d3acc3"
+        "body_sha256": "fa9c128280063b0b9117ce45ab456ec006793abfa5934450627159238b60c3c7"
       }
     },
     {
@@ -20560,7 +20560,7 @@
         "file": "runtime/tests/baseline_panel_views.rs",
         "target": "baseline_panel_views",
         "function": "view_the_page_stops_the_click_before_the_toggle",
-        "body_sha256": "60e6f88e70209adc0e395760f8502a855c9e1b745fd6cfdfa8ed75b1339954c4"
+        "body_sha256": "7ce466ae47dcc6e2ee87914330ea4c5996b6912fb44669f1c5b22b8a351894d9"
       }
     },
     {

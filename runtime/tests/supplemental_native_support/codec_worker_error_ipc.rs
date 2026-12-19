@@ -398,6 +398,7 @@ fn typed_source_errors_do_not_become_invented_worker_envelopes() {
             "VIRTUAL_ENV",
             "LANG",
             "LC_ALL",
+            "LLVM_PROFILE_FILE",
         ] {
             if let Some(value) = std::env::var_os(key) {
                 command.env(key, value);
