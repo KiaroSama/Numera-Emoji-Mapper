@@ -33,6 +33,14 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$NUMERA_SOURCE_REVISION"
       - name: Select Rust compiler and LLVM tools
         run: rustup toolchain install && rustup component add llvm-tools-preview
+      - name: Cache Cargo dependency downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/git/db
+          key: cargo-cov-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('runtime/Cargo.lock') }}
       - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-llvm-cov
@@ -48,11 +56,15 @@ jobs:
           ffprobe -version
       - name: Permit private test namespaces
         uses: ./.github/actions/test-network
+      - name: Build isolated runtime binaries and test runner
+        shell: bash
+        run: cargo build --manifest-path runtime/Cargo.toml --locked --release --bins
       - name: Measure owned Rust line coverage and verify >85% gate
         shell: bash
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: ${{ github.workspace }}/runtime/target/release/numera-runtime-tests
         run: |
-          set -euo pipefail
-          cargo llvm-cov --config tests/runtime-tests.toml --manifest-path runtime/Cargo.toml --locked --no-report -- --test-threads=1
+          cargo llvm-cov --manifest-path runtime/Cargo.toml --locked --no-report -- --test-threads=1
           sysroot="$(rustc --print sysroot)"
           host="$(rustc -vV | awk '/^host:/{print $2}')"
           llvm_bin="$sysroot/lib/rustlib/$host/bin"

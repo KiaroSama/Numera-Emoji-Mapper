@@ -128,6 +128,7 @@ fn execute(root: &Path, args: &[OsString]) -> Result<i32, String> {
         "DYLD_FALLBACK_LIBRARY_PATH",
         "LANG",
         "LC_ALL",
+        "LLVM_PROFILE_FILE",
     ] {
         if let Ok(value) = std::env::var(key) {
             environment.insert(key.into(), value);
