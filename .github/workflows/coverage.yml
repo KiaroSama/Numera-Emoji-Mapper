@@ -1,0 +1,118 @@
+name: Coverage
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NUMERA_SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+  CARGO_BUILD_JOBS: "2"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+concurrency:
+  group: coverage-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    name: Rust line coverage gate (>85%)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify tested source revision
+        run: test "$(git rev-parse HEAD)" = "$NUMERA_SOURCE_REVISION"
+      - name: Select Rust compiler and LLVM tools
+        run: rustup toolchain install && rustup component add llvm-tools-preview
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: cargo-llvm-cov
+      - name: Install Linux video prerequisites
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/.cache/apt/archives/partial" "$GITHUB_WORKSPACE/.cache/apt/lists/partial"
+          sudo apt-get -o Dir::State::lists="$GITHUB_WORKSPACE/.cache/apt/lists" update
+          sudo apt-get -o Dir::State::lists="$GITHUB_WORKSPACE/.cache/apt/lists" -o Dir::Cache::archives="$GITHUB_WORKSPACE/.cache/apt/archives" install -y --no-install-recommends ffmpeg
+      - name: Require actual video tools
+        shell: bash
+        run: |
+          ffmpeg -version
+          ffprobe -version
+      - name: Permit private test namespaces
+        uses: ./.github/actions/test-network
+      - name: Measure owned Rust line coverage and verify >85% gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo llvm-cov --config tests/runtime-tests.toml --manifest-path runtime/Cargo.toml --locked --no-report -- --test-threads=1
+          sysroot="$(rustc --print sysroot)"
+          host="$(rustc -vV | awk '/^host:/{print $2}')"
+          llvm_bin="$sysroot/lib/rustlib/$host/bin"
+          mapfile -t profraws < <(find runtime/target/llvm-cov-target -name '*.profraw' -type f | sort)
+          if (( ${#profraws[@]} == 0 )); then
+            echo "ERROR: No LLVM profraw files produced" >&2
+            exit 1
+          fi
+          "$llvm_bin/llvm-profdata" merge -sparse "${profraws[@]}" -o "$RUNNER_TEMP/merged.profdata"
+          objects=()
+          while IFS= read -r bin; do
+            if readelf -S "$bin" 2>/dev/null | grep -q '__llvm_covmap'; then
+              objects+=("$bin")
+            fi
+          done < <(find runtime/target/llvm-cov-target/debug -type f -executable ! -name '*.so' ! -name 'build-script-*' | sort)
+          if (( ${#objects[@]} == 0 )); then
+            echo "ERROR: No instrumented binaries found for llvm-cov export" >&2
+            exit 1
+          fi
+          cov_args=("${objects[0]}")
+          for obj in "${objects[@]:1}"; do
+            cov_args+=(-object "$obj")
+          done
+          "$llvm_bin/llvm-cov" export --summary-only --format=text \
+            --instr-profile="$RUNNER_TEMP/merged.profdata" \
+            --ignore-filename-regex='(^|/)(\.cargo/|rustc/|target/|vendor/|tests/|build\.rs$)' \
+            "${cov_args[@]}" -- "$GITHUB_WORKSPACE/runtime/src" > "$RUNNER_TEMP/coverage-raw.json"
+          covered="$(jq -r '.data[0].totals.lines.covered' "$RUNNER_TEMP/coverage-raw.json")"
+          count="$(jq -r '.data[0].totals.lines.count' "$RUNNER_TEMP/coverage-raw.json")"
+          pct="$(jq -r '.data[0].totals.lines.percent | (. * 100 | round / 100)' "$RUNNER_TEMP/coverage-raw.json")"
+          echo "Owned Rust line coverage: ${covered}/${count} (${pct}%)"
+          printf '### Rust line coverage\n\nOwned first-party lines: **%s/%s (%s%%)** (required: >85%%).\n\n' "$covered" "$count" "$pct" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.data[0].files | sort_by(.summary.lines.percent) | .[:15][] | "\(.summary.lines.percent | (. * 100 | round / 100))% (\(.summary.lines.covered)/\(.summary.lines.count)) \(.filename)"' "$RUNNER_TEMP/coverage-raw.json"
+          if (( covered * 100 <= count * 85 )); then
+            echo "ERROR: Owned Rust line coverage (${pct}%) must exceed 85%" >&2
+            exit 1
+          fi
+          mkdir -p coverage-badge
+          touch coverage-badge/.nojekyll
+          jq -n --arg msg "${pct}%" '{schemaVersion: 1, label: "CI coverage", message: $msg, color: "0d9488"}' > coverage-badge/coverage-badge.json
+          cat coverage-badge/coverage-badge.json
+      - name: Upload live coverage badge artifact for GitHub Pages
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: coverage-badge
+
+  publish-coverage-badge:
+    name: Publish live CI coverage badge
+    needs: [coverage]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy live coverage badge to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -6,9 +6,9 @@
 
 **Build Telegram premium custom-emoji packs from any collection of images.**
 
-[![GitHub Actions CI status on main](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Emoji-Mapper/ci.yml?branch=main&event=push&style=flat-square&color=166534)](https://github.com/KiaroSama/Numera-Emoji-Mapper/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
-[![1520 test identities across Rust and browser suites](https://img.shields.io/badge/tests-1520%20cases-0d9488)](#checks)
-[![Gitleaks secret scan status on main](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Emoji-Mapper/gitleaks.yml?branch=main&event=push&style=flat-square&label=gitleaks&color=0f766e)](https://github.com/KiaroSama/Numera-Emoji-Mapper/actions/workflows/gitleaks.yml?query=branch%3Amain+event%3Apush)
+[![CI status on main](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Emoji-Mapper/ci.yml?branch=main&event=push&style=flat-square&label=CI)](https://github.com/KiaroSama/Numera-Emoji-Mapper/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
+[![CI coverage](https://img.shields.io/endpoint?url=https://kiarosama.github.io/Numera-Emoji-Mapper/coverage-badge.json&style=flat-square)](https://github.com/KiaroSama/Numera-Emoji-Mapper/actions/workflows/coverage.yml?query=branch%3Amain+event%3Apush)
+[![Gitleaks secret scan](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Emoji-Mapper/gitleaks.yml?branch=main&event=push&style=flat-square&label=Gitleaks)](https://github.com/KiaroSama/Numera-Emoji-Mapper/actions/workflows/gitleaks.yml?query=branch%3Amain+event%3Apush)
 [![GNU General Public License v3.0 or later](https://img.shields.io/github/license/KiaroSama/Numera-Emoji-Mapper?style=flat-square&color=2563eb)](LICENSE)
 [![Latest Git tag release](https://img.shields.io/github/v/tag/KiaroSama/Numera-Emoji-Mapper?style=flat-square&label=release&color=ea580c)](https://github.com/KiaroSama/Numera-Emoji-Mapper/tags)
 [![Rust 1.100.1 toolchain measured via rustc](https://img.shields.io/badge/Rust-1.100.1-8b5cf6)](rust-toolchain.toml)

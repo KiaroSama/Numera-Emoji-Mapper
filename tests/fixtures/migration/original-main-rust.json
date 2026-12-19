@@ -525,7 +525,7 @@
   ],
   "fixture_sha256": {
     "tests/fixtures/backend/archive.json": "b09d84a67655825ee17d895decc6b73459dace9d34a6e2a5a4ef4c8fa6a9c8a3",
-    "tests/fixtures/backend/gallery.json": "6915926b9b8ebb957725bcf058577f8445d75deead6ec4d7520200468aa3061b",
+    "tests/fixtures/backend/gallery.json": "aea31508eee14a68848fc02c1473260f70d6477c8eb8d24ce72e4081f677fa7a",
     "tests/fixtures/backend/migration-database.json": "ebfd0bbbcc48f5eb6b0f36f403c140669d82e08f30207f7608efdc84ca6737a9",
     "tests/fixtures/backend/roster-pack.json": "2c52d2338d7a515b21f6edd82d6d831b2f365c3bf47d47bdd1ed389396b60997",
     "tests/fixtures/backend/signature.json": "9dfb74734872d03eac101cf41b9a177021315b90e077d07e7cc1c1052faddf0d",

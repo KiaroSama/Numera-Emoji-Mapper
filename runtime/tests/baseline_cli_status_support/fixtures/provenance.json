@@ -12,15 +12,15 @@
   "cases": [
     {
       "input": "assets/numera-emoji-mapper-logo.png",
-      "input_sha256": "404a1cd2104c9c518f90cf058cf09a3bb9f32e7a89b47207e951f2c24c190488",
+      "input_sha256": "081c2a48d2e68f3c00812996b1cc3e7c4701ee25014b2af1bf5170c4f188932c",
       "output": "numera-emoji-mapper-logo.png",
-      "output_sha256": "eee25e01393f8b92bc216b84a6d729740202e4dde43eeb67197f0771bc18a006",
+      "output_sha256": "450926e4602f68c6b53a09c91e11da416120f269f54c6aa41e5a31ba748b4fbc",
       "size": [
         100,
         100
       ],
       "mode": "RGBA",
-      "rgba_sha256": "1212f3efd81332d07cde30513a04f70872b672ed412faa8249a9e6cee1067f1f"
+      "rgba_sha256": "c14b437a4877d16dcfe57eed6dfffd175ae0933d1f6bc9bb344321c6c861df5b"
     },
     {
       "input": "assets/numera-emoji-mapper-logo-circle.png",

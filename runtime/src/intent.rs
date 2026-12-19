@@ -406,9 +406,9 @@ mod tests {
                 "__logo_pack_1__",
                 "a1",
                 "b1",
-                "c1",
                 "__logo_pack_2__",
                 "b2",
+                "c1",
                 "__logo_pack_3__",
             ]
         );

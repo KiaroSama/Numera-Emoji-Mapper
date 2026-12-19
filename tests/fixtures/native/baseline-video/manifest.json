@@ -21,47 +21,47 @@
   "cases": [
     {
       "input": "assets/numera-emoji-mapper-logo.png",
-      "input_sha256": "404a1cd2104c9c518f90cf058cf09a3bb9f32e7a89b47207e951f2c24c190488",
+      "input_sha256": "081c2a48d2e68f3c00812996b1cc3e7c4701ee25014b2af1bf5170c4f188932c",
       "format": "static",
       "size": 104,
       "fps": 15,
       "still": true,
       "expected": "static-104-true.webp",
-      "expected_bytes": 11736,
-      "expected_sha256": "0017a60217fb262b8d9146fd7e3691bc33f588bc6e85b23d5d61e97cff5c9447"
+      "expected_bytes": 10386,
+      "expected_sha256": "e0edcec0fecd5c4af76cd754afefd6e7e86473fad5c07650922cfd7f93fc116d"
     },
     {
       "input": "assets/numera-emoji-mapper-logo.png",
-      "input_sha256": "404a1cd2104c9c518f90cf058cf09a3bb9f32e7a89b47207e951f2c24c190488",
+      "input_sha256": "081c2a48d2e68f3c00812996b1cc3e7c4701ee25014b2af1bf5170c4f188932c",
       "format": "static",
       "size": 104,
       "fps": 15,
       "still": false,
       "expected": "static-104-false.webp",
-      "expected_bytes": 11736,
-      "expected_sha256": "0017a60217fb262b8d9146fd7e3691bc33f588bc6e85b23d5d61e97cff5c9447"
+      "expected_bytes": 10386,
+      "expected_sha256": "e0edcec0fecd5c4af76cd754afefd6e7e86473fad5c07650922cfd7f93fc116d"
     },
     {
       "input": "assets/numera-emoji-mapper-logo.png",
-      "input_sha256": "404a1cd2104c9c518f90cf058cf09a3bb9f32e7a89b47207e951f2c24c190488",
+      "input_sha256": "081c2a48d2e68f3c00812996b1cc3e7c4701ee25014b2af1bf5170c4f188932c",
       "format": "static",
       "size": 72,
       "fps": 10,
       "still": true,
       "expected": "static-72-true.webp",
-      "expected_bytes": 6628,
-      "expected_sha256": "ea6d288534eee6ac8658bd625938430526a5f397466b4ca3c81e398b28e6ef11"
+      "expected_bytes": 5888,
+      "expected_sha256": "d3f722a06e5d1c0732d4621887a82482ca9718db7f8657b45e4b462ca06cbfee"
     },
     {
       "input": "assets/numera-emoji-mapper-logo.png",
-      "input_sha256": "404a1cd2104c9c518f90cf058cf09a3bb9f32e7a89b47207e951f2c24c190488",
+      "input_sha256": "081c2a48d2e68f3c00812996b1cc3e7c4701ee25014b2af1bf5170c4f188932c",
       "format": "static",
       "size": 72,
       "fps": 10,
       "still": false,
       "expected": "static-72-false.webp",
-      "expected_bytes": 6628,
-      "expected_sha256": "ea6d288534eee6ac8658bd625938430526a5f397466b4ca3c81e398b28e6ef11"
+      "expected_bytes": 5888,
+      "expected_sha256": "d3f722a06e5d1c0732d4621887a82482ca9718db7f8657b45e4b462ca06cbfee"
     },
     {
       "input": "tests/fixtures/lottie/red_circle_512.tgs",
