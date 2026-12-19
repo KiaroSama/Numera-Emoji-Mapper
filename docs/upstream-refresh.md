@@ -121,20 +121,15 @@ than treating an installed package or successful discovery as acceptance.
 
 ## Lottie renderer
 
-The bundled engine remains
-[`47b71a7e9072ac67b2e18c408d3668fed278fb93`](https://github.com/laggykiller/rlottie/tree/47b71a7e9072ac67b2e18c408d3668fed278fb93),
-the current `arm_compat` head and the engine pinned by rlottie-python 1.3.8.
-The repository's default `master` is 15 commits behind this engine. Its default
-branch would therefore downgrade the renderer.
-
-Ready-made `rlottie` 0.5.4 / `rlottie-sys` 0.2.12 bind different engine revisions
-and introduce system probing, network clones and bindgen requirements. Velato
-0.12.0 is a Rust alternative, but its documented unsupported Lottie features
-include text, time remapping and several shape/effect features. Neither is a
-verified replacement for the existing pixel and animation contracts. The ready
-native dependency is retained under the project's native-dependency policy.
-Its provenance, build changes and redistribution licenses are in
-[NUMERA-SOURCE.md](../runtime/vendor/rlottie/NUMERA-SOURCE.md).
+TGS/Lottie preview rendering now uses the pure-Rust, zero-dependency
+[`tlottie`](https://github.com/dkaraush/tlottie) crate (`v1.0.7`, MIT, pinned to
+revision `8f2bbb5555be666a04dcd8c38ba9ab9b6347cca7`), replacing the previously
+vendored C++ `rlottie` source tree and `cmake` build dependency. `tlottie` is
+specifically built and benchmarked for Telegram vector Lottie animations, ships
+runtime-dispatched SSE2/AVX2/AVX-512/NEON kernels with strict resource limits,
+performs no I/O, and safely omits non-Telegram `ty=2` raster image layers. Its
+MIT license is bundled at
+[`runtime/licenses/tlottie/LICENSE`](../runtime/licenses/tlottie/LICENSE).
 
 ## Logo sources
 

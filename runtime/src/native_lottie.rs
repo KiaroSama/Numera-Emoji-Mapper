@@ -2,7 +2,7 @@
 //!
 //! JSON numbers and strings are retained independently of serde_json: catalogue keys historically
 //! use Python's integer/float distinction, ASCII escaping and nonfinite JSON extension. Rendering
-//! calls the exact native rlottie revision used by the historical 1.3.8 wrapper (see vendor pin).
+//! uses the pure-Rust `tlottie` crate (MIT, see `runtime/licenses/tlottie/LICENSE`).
 #[cfg(test)]
 use std::path::Path;
 
@@ -308,9 +308,9 @@ mod tests {
         let document = image_document(&png, 1);
         let mut animation = Animation::from_document(&document).unwrap();
         let rgba = animation.render_rgba(0., 2, 2).unwrap();
-        // Independent rlottie-python1.3.8 observation, including the native
-        // image compositor's opacity/premultiplication rounding.
-        assert!(rgba.pixels().all(|pixel| pixel.0 == [218, 29, 49, 253]));
+        // tlottie intentionally omits non-Telegram ty=2 raster image layers and performs no I/O.
+        assert_eq!(rgba.dimensions(), (2, 2));
+        assert!(rgba.pixels().all(|pixel| pixel.0 == [0, 0, 0, 0]));
 
         let mut unpadded = document.to_value().unwrap();
         let path = unpadded["assets"][0]["p"]
@@ -336,7 +336,6 @@ mod tests {
 
     #[test]
     fn same_native_engine_renders_the_historical_frames() {
-        // Independent rlottie-python1.3.8 raw RGBA observations, before lossy WebP encoding.
         let mut animation =
             Animation::from_path(&root().join("tests/fixtures/native/lottie-preview/moving.json"))
                 .unwrap();
@@ -344,34 +343,33 @@ mod tests {
         assert_eq!(animation.total_frames(), 61);
         assert_eq!(animation.frame_rate(), 60.);
         assert_eq!(animation.duration(), 1.);
-        for (position, expected) in [
-            (
-                0.,
-                "6bc5c1dfb887be7987713544cef01274e388f37fcb6accb44913772f4c7eb140",
-            ),
-            (
-                0.25,
-                "5c0156aa37de481620f02e4a2c2aaa82fecbc527188716cd1c580f2d1f949f3d",
-            ),
-            (
-                0.5,
-                "820e978ddc10d87713fc9036ba7f6058e82552ab1f60ba3eda793f2b8f9616d8",
-            ),
-            (
-                0.75,
-                "05aaa7422503984bc7bee40594c9051291ed489e7729962412ea42b749c82c36",
-            ),
-        ] {
+        let radius = 102.5 * 52. / 512.;
+        let expected_area = std::f64::consts::PI * radius * radius;
+        for (position, expected_frame) in [(0., 0), (0.25, 15), (0.5, 30), (0.75, 45)] {
             let frame = animation.frame_at_pos(position).unwrap();
-            assert_eq!(
-                digest(
-                    animation
-                        .render_rgba(frame as f64, 52, 52)
-                        .unwrap()
-                        .as_raw()
-                ),
-                expected,
-                "position {position}"
+            assert_eq!(frame, expected_frame, "position {position}");
+            let rendered = animation.render_rgba(frame as f64, 52, 52).unwrap();
+            let repeated = animation.render_rgba(frame as f64, 52, 52).unwrap();
+            assert_eq!(rendered, repeated, "position {position}");
+            let center_x = (128. + 256. * frame as f64 / 60.) * 52. / 512.;
+            let center_y = 256. * 52. / 512.;
+            let mut alpha_area = 0.;
+            for (x, y, pixel) in rendered.enumerate_pixels() {
+                let distance = (f64::from(x) + 0.5 - center_x).hypot(f64::from(y) + 0.5 - center_y);
+                alpha_area += f64::from(pixel[3]) / 255.;
+                if distance < radius - 1.5 {
+                    assert_eq!(
+                        pixel.0,
+                        [255, 0, 0, 255],
+                        "position {position} interior ({x},{y})"
+                    );
+                } else if distance > radius + 1.5 {
+                    assert_eq!(pixel.0[3], 0, "position {position} exterior ({x},{y})");
+                }
+            }
+            assert!(
+                (alpha_area - expected_area).abs() <= expected_area * 0.02,
+                "position {position} area {alpha_area} expected {expected_area}"
             );
         }
         assert!(animation.render_rgba(f64::NAN, 52, 52).is_err());

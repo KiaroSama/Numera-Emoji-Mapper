@@ -251,7 +251,10 @@ pub(super) fn config(path: &str) -> bool {
         || path.ends_with("/Cargo.toml")
         || path == "worker/wrangler.toml"
         || path == "worker/oxlint.config.ts"
+        || path == "worker/oxlint.assets.config.ts"
         || path == "worker/.oxlintrc.json"
+        || path == ".oxfmtrc.json"
+        || path == "worker/.oxfmtrc.json"
         || path == "tests/runtime-tests.toml"
         || path.starts_with(".cargo/") && path.ends_with(".toml")
         || path.starts_with(".github/") && (path.ends_with(".yml") || path.ends_with(".yaml"))
@@ -311,9 +314,9 @@ pub(super) fn package_scripts(path: &str, value: &serde_json::Value) -> Result<(
             }
             let executable = command.split_whitespace().next().unwrap_or("");
             let permitted = if path.starts_with("assets/") {
-                ["playwright", "tsc", "cargo"].contains(&executable)
+                ["playwright", "tsc", "cargo", "oxlint", "oxfmt"].contains(&executable)
             } else {
-                ["tsc", "vitest", "wrangler", "cargo", "oxlint"].contains(&executable)
+                ["tsc", "vitest", "wrangler", "cargo", "oxlint", "oxfmt"].contains(&executable)
             };
             if !permitted || command.chars().any(|c| ";&|`$\n\r".contains(c)) {
                 return Err("Node configuration may call ready browser/Worker tools, not embed a project shell/interpreter launcher".into());

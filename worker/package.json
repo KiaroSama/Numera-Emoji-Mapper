@@ -5,7 +5,9 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "lint": "oxlint src test",
+    "lint": "oxlint src test oxlint.config.ts oxlint.assets.config.ts",
+    "format": "oxfmt src test oxlint.config.ts oxlint.assets.config.ts",
+    "format:check": "oxfmt --check src test oxlint.config.ts oxlint.assets.config.ts",
     "typecheck": "tsc --noEmit",
     "typecheck:workerd": "tsc -p tsconfig.workerd.json --noEmit",
     "test": "vitest run",
@@ -22,6 +24,7 @@
   "devDependencies": {
     "@cloudflare/oxlint-config": "^0.3.0",
     "@cloudflare/workers-types": "^5.20261210.1",
+    "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "tsrs": "^7.1.0",
     "typescript": "^7.0.2",

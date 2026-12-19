@@ -1,16 +1,20 @@
 // Holding tray, pack assignment projection, drop acceptance, and client UI logging.
-'use strict';
+"use strict";
 const holdOrigins = new Map();
 const holdRuns = new Map();
-const holding = requireEl('holding');
-const holdCards = requireEl('holdCards');
-const holdCount = requireEl('holdCount');
+const holding = requireEl("holding");
+const holdCards = requireEl("holdCards");
+const holdCount = requireEl("holdCount");
 let holdDragKeys = null;
 // Run identity is separate from the public origin records: one pack can have
 // several runs, and an automatic run does not include the preceding global logo.
 function holdingRunGroups(items) {
     const starts = packStartsFor(items).starts;
-    const bounds = [0, ...starts.map(run => run.index).filter(index => index > 0), items.length];
+    const bounds = [
+        0,
+        ...starts.map((run) => run.index).filter((index) => index > 0),
+        items.length,
+    ];
     const groups = [];
     let run = -1;
     for (let i = 0; i + 1 < bounds.length; i++) {
@@ -25,7 +29,7 @@ function holdingRunGroups(items) {
             start,
             end,
             pack,
-            members: items.slice(start, end).filter(it => it.included || it.isLogo),
+            members: items.slice(start, end).filter((it) => it.included || it.isLogo),
         });
     }
     return groups;
@@ -67,16 +71,16 @@ function holdRunsFor(items) {
 function originFor(it, items = ITEMS) {
     const index = items.indexOf(it);
     const starts = packStartsFor(items).starts;
-    const run = starts.filter(s => s.index <= index).pop();
+    const run = starts.filter((s) => s.index <= index).pop();
     let pack = it.pack ?? null;
     if (pack === null) {
-        pack = run ? (run.pack ?? `new:${starts.indexOf(run)}`) : 'new:0';
+        pack = run ? (run.pack ?? `new:${starts.indexOf(run)}`) : "new:0";
     }
     const start = run ? run.index : 0;
     return {
         index,
         pack,
-        slot: items.slice(start, index).filter(x => x.included || x.isLogo).length,
+        slot: items.slice(start, index).filter((x) => x.included || x.isLogo).length,
         anchor: items[start]?.key,
     };
 }
@@ -98,7 +102,7 @@ function originsFor(items) {
         }
         if (want.has(it)) {
             const r = run >= 0 ? starts[run] : null;
-            const pack = it.pack ?? (r ? (r.pack ?? `new:${run}`) : 'new:0');
+            const pack = it.pack ?? (r ? (r.pack ?? `new:${run}`) : "new:0");
             out.set(it.key, {
                 index: i,
                 pack,
@@ -128,9 +132,9 @@ function setIncludedMany(pairs) {
     if (!on.size)
         return;
     const runs = holdRunsFor(ITEMS);
-    const logo = ITEMS.find(x => x.isLogo);
+    const logo = ITEMS.find((x) => x.isLogo);
     const capacity = PER_SET - (logo ? 1 : 0);
-    let members = ITEMS.filter(x => x.pack != null && x.included).length;
+    let members = ITEMS.filter((x) => x.pack != null && x.included).length;
     const M = { n: 0, last: null, cur: undefined, slot: 0 };
     const C = { n: 0, last: null, inPack: 0, slot: 0 };
     let before = 0;
@@ -166,7 +170,7 @@ function setIncludedMany(pairs) {
             stepC(c, it, true, i);
             const s = members > 0 ? m : c;
             const r = s.last;
-            const pack = it.pack ?? (r ? (r.pack ?? `new:${s.n - 1}`) : 'new:0');
+            const pack = it.pack ?? (r ? (r.pack ?? `new:${s.n - 1}`) : "new:0");
             holdOrigins.set(it.key, {
                 index: i,
                 pack,
@@ -220,26 +224,28 @@ const TRAY_PITCH = 70;
 const TRAY_GAP = 6;
 const TRAY_BUFFER = 10;
 const trayCards = new Map(); // key -> mounted tray card
-const trayLead = el('div', 'hspacer');
-const trayTail = el('div', 'hspacer');
+const trayLead = el("div", "hspacer");
+const trayTail = el("div", "hspacer");
 function traySpacer(node, count) {
     if (count > 0) {
-        node.style.width = (count * TRAY_PITCH - TRAY_GAP) + 'px';
-        node.style.display = '';
+        node.style.width = count * TRAY_PITCH - TRAY_GAP + "px";
+        node.style.display = "";
     }
     else
-        node.style.display = 'none';
+        node.style.display = "none";
 }
 function trayWindow(n) {
-    const off = holdCards.getBoundingClientRect().left - holding.getBoundingClientRect().left + holding.scrollLeft;
+    const off = holdCards.getBoundingClientRect().left -
+        holding.getBoundingClientRect().left +
+        holding.scrollLeft;
     const lo = Math.max(0, Math.floor((holding.scrollLeft - off) / TRAY_PITCH) - TRAY_BUFFER);
     const hi = Math.min(n - 1, Math.ceil((holding.scrollLeft - off + holding.clientWidth) / TRAY_PITCH) + TRAY_BUFFER);
     return [lo, hi];
 }
 function renderHolding() {
-    const held = ITEMS.filter(x => !x.isLogo && !x.included);
+    const held = ITEMS.filter((x) => !x.isLogo && !x.included);
     holdCount.textContent = String(held.length);
-    requireEl('unholdAll').disabled = !held.length;
+    requireEl("unholdAll").disabled = !held.length;
     // Never re-window under a drag: the source card must stay in the document,
     // and the drop re-renders the tray anyway.
     if (dragKey !== null)
@@ -250,30 +256,30 @@ function renderHolding() {
     for (const it of held.slice(lo, hi + 1)) {
         let c = existing.get(it.key);
         if (!c) {
-            c = el('div', 'hcard');
+            c = el("div", "hcard");
             c.draggable = true;
             c.dataset.key = it.key;
             c.title = it.label || it.key;
-            const img = el('img');
-            img.alt = it.label || '';
-            img.loading = 'lazy';
-            img.decoding = 'async';
-            img.src = '/preview/' + encodeURIComponent(it.key) + '?still=1&size=72';
-            const pick = el('span', 'pick');
-            const button = el('button', '', 'Unhold');
-            button.type = 'button';
+            const img = el("img");
+            img.alt = it.label || "";
+            img.loading = "lazy";
+            img.decoding = "async";
+            img.src = "/preview/" + encodeURIComponent(it.key) + "?still=1&size=72";
+            const pick = el("span", "pick");
+            const button = el("button", "", "Unhold");
+            button.type = "button";
             button.draggable = false;
-            button.setAttribute('aria-label', 'Unhold ' + (it.label || it.key));
+            button.setAttribute("aria-label", "Unhold " + (it.label || it.key));
             // Picked held emoji come back together; an unpicked one is still the
             // single-card gesture that has always been here.
-            button.onclick = e => {
+            button.onclick = (e) => {
                 e.stopPropagation();
                 const many = heldPicked();
                 unholdKeys(many.includes(it.key) && many.length > 1 ? many : [it.key]);
             };
             c.append(img, pick, button);
         }
-        c.classList.toggle('picked', picked.has(it.key));
+        c.classList.toggle("picked", picked.has(it.key));
         desired.push(c);
     }
     const keep = new Set(desired);
@@ -304,24 +310,31 @@ function renderHolding() {
         n.remove();
     }
     if (!held.length)
-        holdCards.appendChild(el('span', 'hempty', 'Empty'));
+        holdCards.appendChild(el("span", "hempty", "Empty"));
     // No measure() here: the header's ResizeObserver (panel-grid.ts) re-measures
     // when the tray actually changes height, not on every count update.
 }
 onCountUpdated = renderHolding;
 let trayRaf = null;
-holding.addEventListener('scroll', () => {
+holding.addEventListener("scroll", () => {
     if (trayRaf === null)
-        trayRaf = requestAnimationFrame(() => { trayRaf = null; renderHolding(); });
+        trayRaf = requestAnimationFrame(() => {
+            trayRaf = null;
+            renderHolding();
+        });
 }, { passive: true });
 // --- The tray joins selection mode ---------------------------------------
 // Held emoji were pickable nowhere: the pick box lives on a grid card, and a
 // held one has no grid card, so they could only be moved one Unhold at a time.
-function heldOrder() { return ITEMS.filter(x => !x.isLogo && !x.included).map(x => x.key); }
-function heldPicked() { return heldOrder().filter(k => picked.has(k)); }
+function heldOrder() {
+    return ITEMS.filter((x) => !x.isLogo && !x.included).map((x) => x.key);
+}
+function heldPicked() {
+    return heldOrder().filter((k) => picked.has(k));
+}
 // markPicked paints cards.get(key) -- the GRID node, which a held emoji lacks.
 onPickChanged = (key, on) => {
-    trayCards.get(key)?.classList.toggle('picked', on); // unmounted: set on mount
+    trayCards.get(key)?.classList.toggle("picked", on); // unmounted: set on mount
 };
 // CLICK, on the whole card -- and click is what makes this safe rather than a
 // gesture conflict. A drag emits dragstart/drop/dragend and NO click, measured,
@@ -337,13 +350,13 @@ onPickChanged = (key, on) => {
 // card, so this covers it; the tray has no drag-paint, and `dragstart` already
 // refuses a drag that begins on the box.
 let lastHeldPick = null;
-holdCards.addEventListener('click', (e) => {
+holdCards.addEventListener("click", (e) => {
     if (!selMode || !(e.target instanceof Element))
         return;
     // Unhold owns its own click and must never move the selection.
-    if (e.target.closest('button'))
+    if (e.target.closest("button"))
         return;
-    const card = e.target.closest('.hcard');
+    const card = e.target.closest(".hcard");
     const key = card?.dataset.key;
     if (!key)
         return;
@@ -365,11 +378,11 @@ holdCards.addEventListener('click', (e) => {
 // Inserting a stamp can switch automatic runs to membership, including cards
 // that were not held; validation and commit must use this same final placement.
 function projectUnhold(items, keys, origins, runs = new Map()) {
-    const projected = items.map(it => ({ ...it }));
-    const byKey = new Map(projected.map(it => [it.key, it]));
-    const originalByKey = new Map(items.map(it => [it.key, it]));
+    const projected = items.map((it) => ({ ...it }));
+    const byKey = new Map(projected.map((it) => [it.key, it]));
+    const originalByKey = new Map(items.map((it) => [it.key, it]));
     const restoring = new Set(keys);
-    const fallback = holdRunsFor(items.map(it => restoring.has(it.key) ? { ...it, included: true } : it));
+    const fallback = holdRunsFor(items.map((it) => (restoring.has(it.key) ? { ...it, included: true } : it)));
     const restoringItems = [];
     for (const key of keys) {
         const orig = originalByKey.get(key);
@@ -397,19 +410,22 @@ function projectUnhold(items, keys, origins, runs = new Map()) {
         const pack = refs.pack === undefined ? origin.pack : refs.pack;
         const marker = projected.indexOf(it);
         projected.splice(marker, 1);
-        const indexOf = (key) => !key || key === it.key ? -1 : projected.findIndex(x => x.key === key);
-        const sameRun = (saved) => Boolean(saved) && saved?.pack === pack &&
-            saved.first === refs.first && saved.last === refs.last &&
-            saved.before === refs.before && saved.after === refs.after;
+        const indexOf = (key) => !key || key === it.key ? -1 : projected.findIndex((x) => x.key === key);
+        const sameRun = (saved) => Boolean(saved) &&
+            saved?.pack === pack &&
+            saved.first === refs.first &&
+            saved.last === refs.last &&
+            saved.before === refs.before &&
+            saved.after === refs.after;
         // Neighbours and placement pack were captured together, unlike the public
         // sequential bulk origins. A held marker can itself have moved: follow its
         // original links within this run until a live neighbour proves the place.
         const anchor = (side) => {
             const seen = new Set([it.key]);
-            const reverse = side === 'previous' ? 'next' : 'previous';
+            const reverse = side === "previous" ? "next" : "previous";
             let from = it.key;
             let key = refs[side];
-            while (typeof key === 'string' && !seen.has(key)) {
+            while (typeof key === "string" && !seen.has(key)) {
                 seen.add(key);
                 const item = byKey.get(key);
                 if (!item)
@@ -424,8 +440,8 @@ function projectUnhold(items, keys, origins, runs = new Map()) {
             }
             return -1;
         };
-        const previous = anchor('previous');
-        const next = anchor('next');
+        const previous = anchor("previous");
+        const next = anchor("next");
         if ((previous >= 0 || next >= 0) && (previous < 0 || next < 0 || previous < next)) {
             projected.splice(next >= 0 ? next : previous + 1, 0, it);
             it.included = true;
@@ -441,7 +457,7 @@ function projectUnhold(items, keys, origins, runs = new Map()) {
             const index = indexOf(key);
             if (index < 0 || !projected[index].included)
                 continue;
-            const candidate = groups.find(g => g.start <= index && index < g.end);
+            const candidate = groups.find((g) => g.start <= index && index < g.end);
             if (candidate?.pack === pack) {
                 group = candidate;
                 break;
@@ -450,9 +466,17 @@ function projectUnhold(items, keys, origins, runs = new Map()) {
         // The saved extent remains meaningful when all its stamps are held and
         // current runs merge or split. A surviving member is the fallback when a
         // boundary disappeared; a moved held marker is never the primary anchor.
-        let lo = refs.before === null ? 0 : before >= 0 ? before + 1 : group ? group.start : Math.min(marker, projected.length);
+        let lo = refs.before === null
+            ? 0
+            : before >= 0
+                ? before + 1
+                : group
+                    ? group.start
+                    : Math.min(marker, projected.length);
         let hi = refs.after === null ? projected.length : after >= 0 ? after : group ? group.end : lo;
-        const extent = (refs.before === null || before >= 0) && (refs.after === null || after >= 0) && lo <= hi;
+        const extent = (refs.before === null || before >= 0) &&
+            (refs.after === null || after >= 0) &&
+            lo <= hi;
         if (previous < 0 && next < 0 && extent) {
             // With no live member, an unmoved held peer can still prove the gap.
             // Require reciprocal original links and intact exterior fences; a held
@@ -463,11 +487,17 @@ function projectUnhold(items, keys, origins, runs = new Map()) {
                     return -1;
                 const index = indexOf(key);
                 const saved = runs.get(key);
-                const reverse = side === 'previous' ? 'next' : 'previous';
-                return index >= lo && index < hi && !projected[index].included && sameRun(saved) && saved[reverse] === it.key ? index : -1;
+                const reverse = side === "previous" ? "next" : "previous";
+                return index >= lo &&
+                    index < hi &&
+                    !projected[index].included &&
+                    sameRun(saved) &&
+                    saved[reverse] === it.key
+                    ? index
+                    : -1;
             };
-            const left = peer('previous');
-            const right = peer('next');
+            const left = peer("previous");
+            const right = peer("next");
             if ((left >= 0 || right >= 0) && (left < 0 || right < 0 || left < right)) {
                 projected.splice(right >= 0 ? right : left + 1, 0, it);
                 it.included = true;
@@ -478,11 +508,16 @@ function projectUnhold(items, keys, origins, runs = new Map()) {
             lo = group ? group.start : Math.min(marker, projected.length);
             hi = group ? group.end : lo;
         }
-        const members = projected.slice(lo, hi).filter(x => (x.included || x.isLogo) &&
-            (x.pack == null || x.pack === pack));
+        const members = projected
+            .slice(lo, hi)
+            .filter((x) => (x.included || x.isLogo) && (x.pack == null || x.pack === pack));
         const following = members[refs.slot];
         const last = members.at(-1);
-        const at = following ? projected.indexOf(following) : last ? projected.indexOf(last) + 1 : lo;
+        const at = following
+            ? projected.indexOf(following)
+            : last
+                ? projected.indexOf(last) + 1
+                : lo;
         projected.splice(at, 0, it);
         it.included = true;
     }
@@ -493,18 +528,23 @@ function canUnhold(keys, atDrop = false, projected = null) {
     // Count the state acceptDrop will commit. Old stamps in the drag preview can
     // temporarily assign an unstamped neighbour to the wrong run. A grid drag
     // can also carry held picks without activating them; only a tray drop does.
-    const items = projected ?? (atDrop ? ITEMS.map(it => moving.has(it.key) && !it.isLogo && (it.included || holdDragKeys?.has(it.key)) ? {
-        ...it,
-        pack: aimedPack === undefined ? it.pack : aimedPack,
-        included: it.included || Boolean(holdDragKeys?.has(it.key)),
-    } : it) : projectUnhold(ITEMS, keys, holdOrigins, holdRuns));
+    const items = projected ??
+        (atDrop
+            ? ITEMS.map((it) => moving.has(it.key) && !it.isLogo && (it.included || holdDragKeys?.has(it.key))
+                ? {
+                    ...it,
+                    pack: aimedPack === undefined ? it.pack : aimedPack,
+                    included: it.included || Boolean(holdDragKeys?.has(it.key)),
+                }
+                : it)
+            : projectUnhold(ITEMS, keys, holdOrigins, holdRuns));
     const counts = countsByPack(items);
-    const logos = items.filter(x => x.isLogo);
+    const logos = items.filter((x) => x.isLogo);
     const fits = (pack, count) => {
         // The global brand logo ships in every pack; a live logo reserves its own.
-        const logoSlot = logos.some(x => x.pack == null || x.pack === pack) ? 1 : 0;
+        const logoSlot = logos.some((x) => x.pack == null || x.pack === pack) ? 1 : 0;
         if (count + logoSlot > PER_SET) {
-            const label = typeof pack === 'number' ? 'Pack ' + pack : 'That pack';
+            const label = typeof pack === "number" ? "Pack " + pack : "That pack";
             toast(atDrop
                 ? `${label} is full (${PER_SET}/${PER_SET}). Hold one of its emoji first, then bring this one in.`
                 : `${label} is full (${PER_SET}/${PER_SET}). Its original place is occupied; hold or move another emoji before Unhold.`);
@@ -516,7 +556,7 @@ function canUnhold(keys, atDrop = false, projected = null) {
     if (atDrop) {
         beforeCounts = new Map();
         if (dragSnap) {
-            const byKey = new Map(ITEMS.map(it => [it.key, it]));
+            const byKey = new Map(ITEMS.map((it) => [it.key, it]));
             const packs = new Map(dragSnap.packs);
             const included = new Set(dragSnap.included);
             const before = [];
@@ -537,7 +577,7 @@ function canUnhold(keys, atDrop = false, projected = null) {
     return true;
 }
 function unholdKeys(keys) {
-    const active = keys.filter(k => ITEMS.some(x => x.key === k && !x.isLogo && !x.included));
+    const active = keys.filter((k) => ITEMS.some((x) => x.key === k && !x.isLogo && !x.included));
     if (!active.length)
         return false;
     const projected = projectUnhold(ITEMS, active, holdOrigins, holdRuns);
@@ -545,9 +585,9 @@ function unholdKeys(keys) {
         return false;
     remember();
     // Preserve the original item objects captured by mounted card handlers.
-    applyOrder(projected.map(it => it.key));
+    applyOrder(projected.map((it) => it.key));
     for (const key of active) {
-        const item = ITEMS.find(it => it.key === key);
+        const item = ITEMS.find((it) => it.key === key);
         if (item)
             setIncluded(item, true);
     }
@@ -557,9 +597,9 @@ function unholdKeys(keys) {
     saveOrder();
     return true;
 }
-requireEl('unholdAll').onclick = () => unholdKeys(ITEMS.filter(x => !x.included && !x.isLogo).map(x => x.key));
+requireEl("unholdAll").onclick = () => unholdKeys(ITEMS.filter((x) => !x.included && !x.isLogo).map((x) => x.key));
 function holdKeys(keys, snap) {
-    const items = ITEMS.filter(x => keys.has(x.key) && !x.isLogo && x.included);
+    const items = ITEMS.filter((x) => keys.has(x.key) && !x.isLogo && x.included);
     if (!items.length)
         return;
     remember(snap);
@@ -572,27 +612,27 @@ function holdKeys(keys, snap) {
     updateCount();
     markSelDirty();
 }
-requireEl('toHold').onclick = () => {
+requireEl("toHold").onclick = () => {
     if (!picked.size) {
-        toast('Pick something first');
+        toast("Pick something first");
         return;
     }
     holdKeys(picked);
 };
-holding.addEventListener('dragover', (e) => {
+holding.addEventListener("dragover", (e) => {
     if (dragKey === null || holdDragKeys)
         return;
     e.preventDefault();
     if (e.dataTransfer)
-        e.dataTransfer.dropEffect = 'move';
-    holding.classList.add('drop');
+        e.dataTransfer.dropEffect = "move";
+    holding.classList.add("drop");
 });
-holding.addEventListener('dragleave', (e) => {
+holding.addEventListener("dragleave", (e) => {
     if (!(e.relatedTarget instanceof Node) || !holding.contains(e.relatedTarget))
-        holding.classList.remove('drop');
+        holding.classList.remove("drop");
 });
-holding.addEventListener('drop', (e) => {
-    holding.classList.remove('drop');
+holding.addEventListener("drop", (e) => {
+    holding.classList.remove("drop");
     if (dragKey === null || holdDragKeys || !dragSnap)
         return;
     e.preventDefault();
@@ -603,11 +643,13 @@ holding.addEventListener('drop', (e) => {
     endDrag(true);
     holdKeys(keys, snap);
 });
-holdCards.addEventListener('dragstart', (e) => {
-    const card = e.target instanceof Element ? e.target.closest('.hcard') : null;
+holdCards.addEventListener("dragstart", (e) => {
+    const card = e.target instanceof Element ? e.target.closest(".hcard") : null;
     const key = card?.dataset.key;
-    if (!card || !key || filtersActive() ||
-        (e.target instanceof Element && (e.target.closest('button') || e.target.closest('.pick')))) {
+    if (!card ||
+        !key ||
+        filtersActive() ||
+        (e.target instanceof Element && (e.target.closest("button") || e.target.closest(".pick")))) {
         e.preventDefault();
         return;
     }
@@ -622,15 +664,17 @@ holdCards.addEventListener('dragstart', (e) => {
     for (const k of holdDragKeys)
         carried.add(k);
     if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.effectAllowed = "move";
         try {
-            e.dataTransfer.setData('text/plain', dragKey);
+            e.dataTransfer.setData("text/plain", dragKey);
         }
         catch { }
     }
 });
-holdCards.addEventListener('dragend', () => { holdDragKeys = null; });
-const initialHoldRuns = holdRunsFor(ITEMS.map(it => ({ ...it, included: true })));
+holdCards.addEventListener("dragend", () => {
+    holdDragKeys = null;
+});
+const initialHoldRuns = holdRunsFor(ITEMS.map((it) => ({ ...it, included: true })));
 for (const it of ITEMS) {
     if (!it.included && !it.isLogo) {
         holdOrigins.set(it.key, originFor(it));
@@ -648,7 +692,9 @@ function logUI(event, fields = {}) {
         uiEvents.shift();
     uiEvents.push({ event, ...fields });
     if (uiLogTimer === null)
-        uiLogTimer = setTimeout(() => { void flushUILog(); }, 1000);
+        uiLogTimer = setTimeout(() => {
+            void flushUILog();
+        }, 1000);
 }
 async function flushUILog() {
     uiLogTimer = null;
@@ -658,72 +704,87 @@ async function flushUILog() {
     const ac = new AbortController();
     const deadline = setTimeout(() => ac.abort(), 3000);
     const batch = uiEvents.splice(0, 32);
-    const send = () => fetch('/api/client-log', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Panel-Token': TOK },
+    const send = () => fetch("/api/client-log", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Panel-Token": TOK },
         body: JSON.stringify({ events: batch }),
         signal: ac.signal,
         keepalive: true,
     });
     try {
         const res = await send();
-        if (res.status === 403 && await refreshToken(ac.signal))
+        if (res.status === 403 && (await refreshToken(ac.signal)))
             await send();
     }
-    catch { /* best effort, without an infinite retry queue */ }
+    catch {
+        /* best effort, without an infinite retry queue */
+    }
     finally {
         clearTimeout(deadline);
         uiLogFlight = false;
         if (uiEvents.length && uiLogTimer === null)
-            uiLogTimer = setTimeout(() => { void flushUILog(); }, 1000);
+            uiLogTimer = setTimeout(() => {
+                void flushUILog();
+            }, 1000);
     }
 }
 const loggedButtons = {
-    toHold: 'hold',
-    unholdAll: 'unhold',
-    undo: 'undo',
-    redo: 'redo',
-    resetAll: 'reset',
-    selmode: 'selection',
-    all: 'selection',
-    none: 'selection',
-    inv: 'selection',
-    anim: 'animation',
-    animAll: 'animation',
-    animHover: 'animation',
-    videoReal: 'animation',
-    bg: 'backdrop',
-    zoomIn: 'zoom',
-    zoomOut: 'zoom',
-    zoomReset: 'zoom',
+    toHold: "hold",
+    unholdAll: "unhold",
+    undo: "undo",
+    redo: "redo",
+    resetAll: "reset",
+    selmode: "selection",
+    all: "selection",
+    none: "selection",
+    inv: "selection",
+    anim: "animation",
+    animAll: "animation",
+    animHover: "animation",
+    videoReal: "animation",
+    bg: "backdrop",
+    zoomIn: "zoom",
+    zoomOut: "zoom",
+    zoomReset: "zoom",
 };
-document.addEventListener('click', (e) => {
+document.addEventListener("click", (e) => {
     if (!(e.target instanceof Element))
         return;
-    const button = e.target.closest('button');
-    const name = button && (loggedButtons[button.id] ?? (button.closest('.hcard') ? 'unhold' : null));
+    const button = e.target.closest("button");
+    const name = button && (loggedButtons[button.id] ?? (button.closest(".hcard") ? "unhold" : null));
     if (name)
         logUI(name, { count: picked.size, zoom });
 });
 function errorNameOf(value) {
-    if (typeof value === 'object' && value !== null && 'name' in value) {
+    if (typeof value === "object" && value !== null && "name" in value) {
         const raw = value.name;
-        if (typeof raw === 'string' && /^[A-Za-z]{0,30}Error$/.test(raw))
+        if (typeof raw === "string" && /^[A-Za-z]{0,30}Error$/.test(raw))
             return raw;
     }
-    return 'Error';
+    return "Error";
 }
-addEventListener('error', (e) => {
-    const source = (String(e.filename || '').split('/').pop() ?? '').split('?')[0];
-    const known = ['panel-grid.js', 'panel-motion.js', 'panel-save.js', 'panel-drag.js', 'panel-actions.js', 'panel-holding.js', 'panel-draft.js', 'panel-filter.js'];
-    logUI('error', {
+addEventListener("error", (e) => {
+    const source = (String(e.filename || "")
+        .split("/")
+        .pop() ?? "").split("?")[0];
+    const known = [
+        "panel-grid.js",
+        "panel-motion.js",
+        "panel-save.js",
+        "panel-drag.js",
+        "panel-actions.js",
+        "panel-holding.js",
+        "panel-draft.js",
+        "panel-filter.js",
+    ];
+    logUI("error", {
         name: errorNameOf(e.error),
-        source: known.includes(source) ? source : 'window',
+        source: known.includes(source) ? source : "window",
         line: e.lineno || 0,
         column: e.colno || 0,
     });
 });
-addEventListener('unhandledrejection', (e) => {
-    logUI('error', { name: errorNameOf(e.reason), source: 'promise' });
+addEventListener("unhandledrejection", (e) => {
+    logUI("error", { name: errorNameOf(e.reason), source: "promise" });
 });
-logUI('ready', { count: ITEMS.length, zoom });
+logUI("ready", { count: ITEMS.length, zoom });

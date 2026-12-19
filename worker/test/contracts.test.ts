@@ -17,25 +17,27 @@ import { validatePublishRequest } from "../src/validate";
 const node = (spec: string): Promise<any> => import(spec);
 
 async function fixture(name: string): Promise<any> {
-  const fs = await node("node:fs");
-  const url = new URL(`../../tests/fixtures/contracts/${name}`, (import.meta as any).url);
-  return JSON.parse(fs.readFileSync(url, "utf8"));
+    const fs = await node("node:fs");
+    const url = new URL(`../../tests/fixtures/contracts/${name}`, (import.meta as any).url);
+    return JSON.parse(fs.readFileSync(url, "utf8"));
 }
 
 describe("shared contract fixtures", () => {
-  it("accepts exactly the body the Python publisher sends", async () => {
-    const body = await fixture("publish_request.json");
-    const checked = validatePublishRequest(body);
-    expect(checked.ok).toBe(true);
-    if (checked.ok) expect(checked.value).toEqual(body);
-  });
+    it("accepts exactly the body the Python publisher sends", async () => {
+        const body = await fixture("publish_request.json");
+        const checked = validatePublishRequest(body);
+        expect(checked.ok).toBe(true);
+        if (checked.ok) {
+            expect(checked.value).toEqual(body);
+        }
+    });
 
-  it("reads custom-emoji ids the way the Python bot does", async () => {
-    const cases = await fixture("emoji_messages.json");
-    expect(cases.length).toBeGreaterThan(0);
-    for (const c of cases) {
-      expect(extractCustomEmojiIds(c.message as TgMessage), c.name).toEqual(c.ids);
-      expect(parseIdList(c.message.text ?? ""), c.name).toEqual(c.typed);
-    }
-  });
+    it("reads custom-emoji ids the way the Python bot does", async () => {
+        const cases = await fixture("emoji_messages.json");
+        expect(cases.length).toBeGreaterThan(0);
+        for (const c of cases) {
+            expect(extractCustomEmojiIds(c.message as TgMessage), c.name).toEqual(c.ids);
+            expect(parseIdList(c.message.text ?? ""), c.name).toEqual(c.typed);
+        }
+    });
 });

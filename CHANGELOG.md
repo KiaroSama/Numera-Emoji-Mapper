@@ -11,12 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Official SVG and refreshed PNG/ICO branding assets (`assets/numera-emoji-mapper-logo.svg`, `assets/numera-coin-emoji-mapper-logo.svg`, updated 512px PNGs, `assets/logo-128.png`, and 7-entry PNG-in-ICO `assets/numera-emoji-mapper.ico`) plus regenerated logo-derived parity fixtures.
-- `@cloudflare/oxlint-config` linting (`npm run lint`) in `worker/` and CI.
+- `@cloudflare/oxlint-config` linting (`oxlint`) and formatting (`oxfmt`) across both `worker/` and `assets/` (zero ESLint/Prettier), enforced in CI.
+- Live CI coverage workflow (`.github/workflows/coverage.yml`) enforcing the `>85%` gate and publishing `coverage-badge.json` to GitHub Pages.
 - Live Gitleaks status badge in `README.md` (Badge #3, bound to `gitleaks.yml`).
 - Curate panel WCAG 2.2 AA accessibility and UX polish: skip link, `<main>` landmark, `#holding` region, `aria-live="polite"` on `#filterCount`, descriptive `.card.logo` labels, `color-scheme: dark`, `:focus-visible` outlines, `scroll-padding-top`, `tabular-nums`, refined header/separator density, and 44x44 mobile touch targets.
 - Regression tests for numbered pack logo anchoring across `intent::overlay`, `POST /order`, drag-and-drop, and undo/redo, plus accessibility/responsive checks in Playwright.
 
 ### Changed
+- Replaced vendored C++ `rlottie` and the `cmake` build dependency with the pure-Rust, zero-dependency `tlottie` crate (`v1.0.7`, MIT, `dkaraush/tlottie` rev `8f2bbb5555be666a04dcd8c38ba9ab9b6347cca7`), eliminating `unsafe` C++ FFI and bundling `runtime/licenses/tlottie/LICENSE`.
 - Marked generated browser scripts (`assets/pack-gallery.js`, `assets/panel-*.js`) as `linguist-generated=true` in `.gitattributes`.
 - Inlined `assets/pack-gallery.css` verbatim into `runtime/src/pack_gallery_style.rs` and removed the standalone CSS file.
 - Upgraded `actions/setup-node` to `v7.2.0`, `@playwright/test` to `1.66.0`, `@cloudflare/workers-types` to `^5.20261210.1`, `wrangler` to `^4.173.1`, and Rust crates (`serde_json` `1.0.157`, `serde` `1.0.230`, `sha2` `0.11.3`, `jiff` `1.1.1`, `find-msvc-tools` `0.1.18`, `pin-project-lite` `0.2.19`) to address Dependabot updates and RustSec advisories (`RUSTSEC-2026-0649`, `RUSTSEC-2026-0659`). Kept `windows-sys = "=0.61.2"` because `0.101.0` failed linking on Windows CI.
@@ -26,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Scrubbed two real Telegram channel IDs from Git history and test fixtures (replacing them with synthetic values).
 
 ### Removed
-- Removed `THIRD_PARTY_NOTICES.md` and its `cargo-about` generator files (`runtime/licenses/notices-template.md`, `runtime/about.toml`), while keeping the pinned renderer's own provenance and license files under `runtime/vendor/rlottie/`.
+- Removed `THIRD_PARTY_NOTICES.md` and its `cargo-about` generator files (`runtime/licenses/notices-template.md`, `runtime/about.toml`), as well as the vendored C++ tree under `runtime/vendor/rlottie/`.
 
 ## [3.6.2] - 2026-12-03
 

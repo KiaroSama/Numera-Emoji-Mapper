@@ -24,7 +24,7 @@ import type { Env } from "./types";
 export const MASK = "[REDACTED]";
 
 /** `…/bot<token>/method` -> `…/bot[REDACTED]/method`, for any token shape. */
-const BOT_URL = /\/bot[A-Za-z0-9_:.\-]+/g;
+const BOT_URL = /\/bot[A-Za-z0-9_:.-]+/g;
 
 /**
  * A bare Telegram bot token: digits, a colon, then the secret.
@@ -44,103 +44,134 @@ const BARE_TOKEN = /\d{6,12}:[A-Za-z0-9_-]{30,}/g;
  * Use credentials with at least eight UTF-16 code units. Shorter values are
  * excluded from literal substring masking because they can match ordinary text.
  */
-export function secretsOf(env: Partial<Env> | undefined): string[] {
-  if (!env) return [];
-  const keys: (keyof Env)[] = [
-    "GENERAL_BOT_TOKEN", "COIN_BOT_TOKEN",
-    "GENERAL_WEBHOOK_SECRET", "COIN_WEBHOOK_SECRET",
-    "PUBLISH_SECRET",
-  ];
-  return keys
-    .map((k) => env[k])
-    .filter((v): v is string => typeof v === "string" && v.length >= 8);
+export function secretsOf(env: Partial<Env> | undefined): Array<string> {
+    if (!env) {
+        return [];
+    }
+    const keys: Array<keyof Env> = [
+        "GENERAL_BOT_TOKEN",
+        "COIN_BOT_TOKEN",
+        "GENERAL_WEBHOOK_SECRET",
+        "COIN_WEBHOOK_SECRET",
+        "PUBLISH_SECRET",
+    ];
+    return keys.flatMap((k) => {
+        const v = env[k];
+        return typeof v === "string" && v.length >= 8 ? [v] : [];
+    });
 }
 
 type Span = { start: number; end: number };
 
-function sensitiveSpans(text: string, secrets: readonly string[]): Span[] {
-  const spans: Span[] = [];
-  for (const [pattern, prefix] of [[BOT_URL, 4], [BARE_TOKEN, 0]] as const) {
-    const matcher = new RegExp(pattern);
-    for (let match = matcher.exec(text); match; match = matcher.exec(text)) {
-      // Preserve the public URL prefix unless a configured literal also covers it.
-      spans.push({ start: match.index + prefix, end: match.index + match[0].length });
-      // A greedy token suffix can contain the numeric prefix of another token.
-      matcher.lastIndex = match.index + 1;
+function sensitiveSpans(text: string, secrets: ReadonlyArray<string>): Array<Span> {
+    const spans: Array<Span> = [];
+    for (const [pattern, prefix] of [
+        [BOT_URL, 4],
+        [BARE_TOKEN, 0],
+    ] as const) {
+        const matcher = new RegExp(pattern);
+        for (let match = matcher.exec(text); match; match = matcher.exec(text)) {
+            // Preserve the public URL prefix unless a configured literal also covers it.
+            spans.push({ start: match.index + prefix, end: match.index + match[0].length });
+            // A greedy token suffix can contain the numeric prefix of another token.
+            matcher.lastIndex = match.index + 1;
+        }
     }
-  }
-  for (const secret of new Set(secrets)) {
-    for (let start = text.indexOf(secret); start !== -1; start = text.indexOf(secret, start + 1)) {
-      spans.push({ start, end: start + secret.length });
+    for (const secret of new Set(secrets)) {
+        for (
+            let start = text.indexOf(secret);
+            start !== -1;
+            start = text.indexOf(secret, start + 1)
+        ) {
+            spans.push({ start, end: start + secret.length });
+        }
     }
-  }
-  return spans;
+    return spans;
 }
 
-function maskSpans(text: string, spans: Span[]): string {
-  const merged: Span[] = [];
-  for (const span of spans.sort((a, b) => a.start - b.start || a.end - b.end)) {
-    const previous = merged.at(-1);
-    if (previous && span.start < previous.end) previous.end = Math.max(previous.end, span.end);
-    else merged.push({ ...span });
-  }
-  const parts: string[] = [];
-  let cursor = 0;
-  for (const span of merged) {
-    parts.push(text.slice(cursor, span.start), MASK);
-    cursor = span.end;
-  }
-  parts.push(text.slice(cursor));
-  return parts.join("");
+function maskSpans(text: string, spans: Array<Span>): string {
+    const merged: Array<Span> = [];
+    for (const span of spans.sort((a, b) => a.start - b.start || a.end - b.end)) {
+        const previous = merged.at(-1);
+        if (previous && span.start < previous.end) {
+            previous.end = Math.max(previous.end, span.end);
+        } else {
+            merged.push({ ...span });
+        }
+    }
+    const parts: Array<string> = [];
+    let cursor = 0;
+    for (const span of merged) {
+        parts.push(text.slice(cursor, span.start), MASK);
+        cursor = span.end;
+    }
+    parts.push(text.slice(cursor));
+    return parts.join("");
 }
 
 /** Redact all original credential matches, including overlapping occurrences. */
 export function redact(text: string, env?: Partial<Env>): string {
-  const source = String(text ?? "");
-  return maskSpans(source, sensitiveSpans(source, secretsOf(env)));
+    const source = String(text ?? "");
+    return maskSpans(source, sensitiveSpans(source, secretsOf(env)));
 }
 
 /** Mask the visible handle using matches in both the raw and rendered spellings. */
-export function redactHandle(raw: string, bare: string, bareStart: number, env?: Partial<Env>): string {
-  const secrets = secretsOf(env);
-  const spans = sensitiveSpans(raw, secrets).map(({ start, end }) => ({
-    start: Math.max(0, start - bareStart), end: Math.min(bare.length, end - bareStart),
-  }));
-  for (const { start, end } of sensitiveSpans(`@${bare}`, secrets)) {
-    spans.push({ start: Math.max(0, start - 1), end: end - 1 });
-  }
-  return `@${maskSpans(bare, spans.filter(({ start, end }) => start < end))}`;
+export function redactHandle(
+    raw: string,
+    bare: string,
+    bareStart: number,
+    env?: Partial<Env>,
+): string {
+    const secrets = secretsOf(env);
+    const spans = sensitiveSpans(raw, secrets).map(({ start, end }) => ({
+        start: Math.max(0, start - bareStart),
+        end: Math.min(bare.length, end - bareStart),
+    }));
+    for (const { start, end } of sensitiveSpans(`@${bare}`, secrets)) {
+        spans.push({ start: Math.max(0, start - 1), end: end - 1 });
+    }
+    return `@${maskSpans(
+        bare,
+        spans.filter(({ start, end }) => start < end),
+    )}`;
 }
 
 /** Match raw and whitespace-folded names before masking, trimming or clipping either view. */
 export function redactDisplayName(text: string, env?: Partial<Env>): string {
-  const source = String(text ?? "");
-  const secrets = secretsOf(env);
-  const spans = sensitiveSpans(source, secrets);
-  const offsets: Array<{ after: number; removed: number }> = [];
-  let removed = 0;
-  const normalized = source.replace(/[\r\n\t]+/g, (match: string, start: number) => {
-    const after = start - removed + 1;
-    removed += match.length - 1;
-    if (match.length > 1) offsets.push({ after, removed });
-    return " ";
-  });
-  const sourceOffset = (position: number): number => {
-    let low = 0;
-    let high = offsets.length;
-    while (low < high) {
-      const middle = Math.floor((low + high) / 2);
-      if (offsets[middle].after <= position) low = middle + 1;
-      else high = middle;
+    const source = String(text ?? "");
+    const secrets = secretsOf(env);
+    const spans = sensitiveSpans(source, secrets);
+    const offsets: Array<{ after: number; removed: number }> = [];
+    let removed = 0;
+    const normalized = source.replaceAll(/[\r\n\t]+/g, (match: string, start: number) => {
+        const after = start - removed + 1;
+        removed += match.length - 1;
+        if (match.length > 1) {
+            offsets.push({ after, removed });
+        }
+        return " ";
+    });
+    const sourceOffset = (position: number): number => {
+        let low = 0;
+        let high = offsets.length;
+        while (low < high) {
+            const middle = Math.floor((low + high) / 2);
+            if (offsets[middle].after <= position) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        return position + (low > 0 ? offsets[low - 1].removed : 0);
+    };
+    if (normalized !== source) {
+        for (const span of sensitiveSpans(normalized, secrets)) {
+            spans.push({ start: sourceOffset(span.start), end: sourceOffset(span.end) });
+        }
     }
-    return position + (low > 0 ? offsets[low - 1].removed : 0);
-  };
-  if (normalized !== source) {
-    for (const span of sensitiveSpans(normalized, secrets)) {
-      spans.push({ start: sourceOffset(span.start), end: sourceOffset(span.end) });
-    }
-  }
-  return maskSpans(source, spans).replace(/[\r\n\t]+/g, " ").trim();
+    return maskSpans(source, spans)
+        .replaceAll(/[\r\n\t]+/g, " ")
+        .trim();
 }
 
 /**
@@ -152,16 +183,24 @@ export function redactDisplayName(text: string, env?: Partial<Env>): string {
  * makes what we are redacting explicit, and the depth bound keeps a cyclic
  * cause from spinning.
  */
-export function errText(err: unknown, env?: Partial<Env>, recipientIds?: ReadonlySet<number>): string {
-  const parts: string[] = [];
-  let cur: unknown = err;
-  for (let depth = 0; cur !== undefined && cur !== null && depth < 5; depth++) {
-    const message = cur instanceof Error ? cur.message : String(cur);
-    // Upstream causes can quote a recipient ID. Keep the outer delivery counts intact.
-    parts.push(depth > 0 && recipientIds
-      ? redact(message, env).replace(/\d+/g, id => recipientIds.has(Number(id)) ? MASK : id)
-      : message);
-    cur = cur instanceof Error ? (cur as Error & { cause?: unknown }).cause : undefined;
-  }
-  return redact(parts.join(": "), env);
+export function errText(
+    err: unknown,
+    env?: Partial<Env>,
+    recipientIds?: ReadonlySet<number>,
+): string {
+    const parts: Array<string> = [];
+    let cur: unknown = err;
+    for (let depth = 0; cur !== undefined && cur !== null && depth < 5; depth++) {
+        const message = cur instanceof Error ? cur.message : String(cur);
+        // Upstream causes can quote a recipient ID. Keep the outer delivery counts intact.
+        parts.push(
+            depth > 0 && recipientIds
+                ? redact(message, env).replaceAll(/\d+/g, (id) =>
+                      recipientIds.has(Number(id)) ? MASK : id,
+                  )
+                : message,
+        );
+        cur = cur instanceof Error ? (cur as Error & { cause?: unknown }).cause : undefined;
+    }
+    return redact(parts.join(": "), env);
 }

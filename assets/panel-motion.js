@@ -6,11 +6,13 @@
 // thread -- measured as the 60-140 ms frames that were left once the grid was
 // virtual. So a mounted video card carries only its URL; the source is attached
 // when the card comes within a row of the viewport and released when it leaves.
-const videoIO = window.IntersectionObserver ? new IntersectionObserver(es => {
-    for (const e of es)
-        if (e.target instanceof HTMLVideoElement)
-            attachVideo(e.target, e.isIntersecting);
-}, { root: null, rootMargin: '0px' }) : null;
+const videoIO = window.IntersectionObserver
+    ? new IntersectionObserver((es) => {
+        for (const e of es)
+            if (e.target instanceof HTMLVideoElement)
+                attachVideo(e.target, e.isIntersecting);
+    }, { root: null, rootMargin: "0px" })
+    : null;
 // Players are neither created nor torn down mid-scroll: each costs a 60-140 ms
 // frame, which is exactly the stutter a scroll is trying to avoid. A release
 // requested meanwhile is queued and done once the scroll settles.
@@ -18,30 +20,35 @@ const pendingDetach = new Set();
 function releasePendingDetach() {
     for (const v of pendingDetach) {
         const r = v.getBoundingClientRect();
-        if (!v.isConnected || r.bottom <= 0 || r.top >= innerHeight || document.hidden || !ANIM_ON ||
+        if (!v.isConnected ||
+            r.bottom <= 0 ||
+            r.top >= innerHeight ||
+            document.hidden ||
+            !ANIM_ON ||
             (ANIM_HOVER && v !== previewVideo))
             attachVideo(v, false);
     }
     pendingDetach.clear();
 }
 function attachVideo(v, on) {
-    if (on && (dragging || windowBlurred || movingTimer !== null || (ANIM_HOVER && v !== previewVideo)))
+    if (on &&
+        (dragging || windowBlurred || movingTimer !== null || (ANIM_HOVER && v !== previewVideo)))
         return;
     const active = on && ANIM_ON && !document.hidden;
     if (scrollThaw !== null) {
-        if (!active && v.getAttribute('src'))
+        if (!active && v.getAttribute("src"))
             pendingDetach.add(v);
         return;
     }
     try {
         if (active) {
             const src = v.dataset.src;
-            if (!v.getAttribute('src') && src)
+            if (!v.getAttribute("src") && src)
                 v.src = src;
         }
-        else if (v.getAttribute('src')) {
+        else if (v.getAttribute("src")) {
             v.pause();
-            v.removeAttribute('src');
+            v.removeAttribute("src");
             v.load();
         }
     }
@@ -62,38 +69,44 @@ function attachVideo(v, on) {
  *  Hover only and reduced motion allow interaction without starting idle cards. */
 let windowBlurred = false;
 function mayAnimate(inViewFlag, hover = false) {
-    if (!ANIM_ON || document.hidden || windowBlurred || dragging ||
-        movingTimer !== null || scrollThaw !== null)
+    if (!ANIM_ON ||
+        document.hidden ||
+        windowBlurred ||
+        dragging ||
+        movingTimer !== null ||
+        scrollThaw !== null)
         return false;
-    return hover ? true : (inViewFlag && !RM && !ANIM_HOVER);
+    return hover ? true : inViewFlag && !RM && !ANIM_HOVER;
 }
 // Swapping an <img> src is cheap -- both URLs are immutable-cached, so this
 // never refetches -- which is what makes this affordable where
 // mounting/destroying a player was not.
-const animIO = window.IntersectionObserver ? new IntersectionObserver(es => {
-    for (const e of es) {
-        const t = e.target;
-        const live = mayAnimate(t.isConnected && e.isIntersecting && e.boundingClientRect.bottom > headerH);
-        if (t instanceof HTMLVideoElement && t.dataset.play) {
-            if (ANIM_HOVER || RM)
-                scheduleAllocate();
-            else
-                setPlaying(t, live);
-            continue;
+const animIO = window.IntersectionObserver
+    ? new IntersectionObserver((es) => {
+        for (const e of es) {
+            const t = e.target;
+            const live = mayAnimate(t.isConnected && e.isIntersecting && e.boundingClientRect.bottom > headerH);
+            if (t instanceof HTMLVideoElement && t.dataset.play) {
+                if (ANIM_HOVER || RM)
+                    scheduleAllocate();
+                else
+                    setPlaying(t, live);
+                continue;
+            }
+            if (!(t instanceof HTMLImageElement))
+                continue;
+            // Images only report what is on screen; allocate() decides which of them
+            // may move, so a burst of callbacks costs one decision per frame.
+            if (t.isConnected && e.isIntersecting && e.boundingClientRect.bottom > headerH)
+                inView.add(t);
+            else {
+                inView.delete(t);
+                showStill(t);
+            }
+            scheduleAllocate();
         }
-        if (!(t instanceof HTMLImageElement))
-            continue;
-        // Images only report what is on screen; allocate() decides which of them
-        // may move, so a burst of callbacks costs one decision per frame.
-        if (t.isConnected && e.isIntersecting && e.boundingClientRect.bottom > headerH)
-            inView.add(t);
-        else {
-            inView.delete(t);
-            showStill(t);
-        }
-        scheduleAllocate();
-    }
-}, { root: null, rootMargin: '0px' }) : null; // see freezeAll(): a band
+    }, { root: null, rootMargin: "0px" })
+    : null; // see freezeAll(): a band
 // beyond the viewport animated a row nobody was looking at, above AND below.
 // Owner decision 2026-09-28: at most this many cards animate at once, chosen
 // nearest the centre of the screen. Every visible animated WebP decodes on the
@@ -101,20 +114,20 @@ const animIO = window.IntersectionObserver ? new IntersectionObserver(es => {
 // CPU jump the owner saw the moment Animation was switched on. "All visible"
 // lifts the cap for whoever wants the old behaviour.
 const ANIM_BUDGET = 24;
-let ANIM_ALL = prefs.get('animAll', '0') === '1';
-let ANIM_HOVER = prefs.get('animHover', '0') === '1';
+let ANIM_ALL = prefs.get("animAll", "0") === "1";
+let ANIM_HOVER = prefs.get("animHover", "0") === "1";
 const inView = new Set(); // animated <img> intersecting the viewport
 const playing = new Set(); // <img> currently showing their animated source
 function showStill(n) {
     playing.delete(n);
     const still = n.dataset.still;
-    if (still && n.getAttribute('src') !== still)
+    if (still && n.getAttribute("src") !== still)
         n.src = still;
 }
 function showMotion(n) {
     playing.add(n);
     const anim = n.dataset.anim;
-    if (anim && n.getAttribute('src') !== anim)
+    if (anim && n.getAttribute("src") !== anim)
         n.src = anim;
 }
 function forgetNode(n) {
@@ -134,17 +147,17 @@ function previewNode() {
         return null;
     let selector;
     if (ANIM_HOVER) {
-        selector = '.card';
+        selector = ".card";
     }
     else if (RM) {
-        selector = '.fmt-video .thumb';
+        selector = ".fmt-video .thumb";
     }
     else {
         return null;
     }
     const from = (target) => target && grid.contains(target) ? target.closest(selector) : null;
     const card = focusLast ? from(focused) || from(hovered) : from(hovered) || from(focused);
-    const n = card && card.querySelector('img[data-anim],video[data-play]');
+    const n = card && card.querySelector("img[data-anim],video[data-play]");
     if (!n)
         return null;
     const r = n.getBoundingClientRect();
@@ -174,17 +187,17 @@ function handlePreviewBoundary(target, focus) {
         hovered = next;
     if (!(ANIM_HOVER || RM))
         return;
-    const selector = ANIM_HOVER ? '.card' : '.fmt-video .thumb';
+    const selector = ANIM_HOVER ? ".card" : ".fmt-video .thumb";
     if (previous?.closest(selector) === next?.closest(selector))
         return;
     if (next?.closest(selector))
         focusLast = focus;
     allocate();
 }
-grid.addEventListener('mouseover', (e) => handlePreviewBoundary(e.target, false));
-grid.addEventListener('mouseout', (e) => handlePreviewBoundary(e.relatedTarget, false));
-grid.addEventListener('focusin', (e) => handlePreviewBoundary(e.target, true));
-grid.addEventListener('focusout', (e) => handlePreviewBoundary(e.relatedTarget, true));
+grid.addEventListener("mouseover", (e) => handlePreviewBoundary(e.target, false));
+grid.addEventListener("mouseout", (e) => handlePreviewBoundary(e.relatedTarget, false));
+grid.addEventListener("focusin", (e) => handlePreviewBoundary(e.target, true));
+grid.addEventListener("focusout", (e) => handlePreviewBoundary(e.relatedTarget, true));
 let allocRaf = null;
 function scheduleAllocate() {
     if (allocRaf === null)
@@ -220,7 +233,7 @@ function allocate() {
         if (!ANIM_ALL && seen.length > ANIM_BUDGET) {
             seen.sort((a, b) => a[0] - b[0]).length = ANIM_BUDGET;
         }
-        live = seen.map(p => p[1]);
+        live = seen.map((p) => p[1]);
     }
     const keep = new Set(live);
     for (const n of [...playing])
@@ -258,7 +271,7 @@ function setPlaying(v, on) {
 /** Hold every mounted card on frame 0. Costs no request: the still is the
  *  same immutable-cached URL the card was built with. */
 function freezeAll() {
-    grid.querySelectorAll('video[data-play]').forEach(v => {
+    grid.querySelectorAll("video[data-play]").forEach((v) => {
         setPlaying(v, false);
         if (document.hidden || !ANIM_ON)
             attachVideo(v, false);
@@ -267,14 +280,20 @@ function freezeAll() {
     for (const img of [...playing])
         showStill(img);
 }
-window.addEventListener('blur', () => { windowBlurred = true; freezeAll(); });
-window.addEventListener('focus', () => { windowBlurred = false; if (!document.hidden)
-    applyAnim(); });
+window.addEventListener("blur", () => {
+    windowBlurred = true;
+    freezeAll();
+});
+window.addEventListener("focus", () => {
+    windowBlurred = false;
+    if (!document.hidden)
+        applyAnim();
+});
 // Switching to another tab or window used to change nothing: every visible
 // animation kept decoding for a page nobody was looking at. The browser
 // throttles rAF for a hidden tab but not image animation, so this has to be
 // explicit. Coming back re-evaluates visibility rather than assuming.
-document.addEventListener('visibilitychange', () => {
+document.addEventListener("visibilitychange", () => {
     if (document.hidden)
         freezeAll();
     else
@@ -290,32 +309,34 @@ let scrollThaw = null;
 let movingTimer = null;
 let dragging = false;
 function markMoving() {
-    document.body.classList.add('moving');
+    document.body.classList.add("moving");
     if (movingTimer !== null)
         clearTimeout(movingTimer);
     movingTimer = setTimeout(() => {
         movingTimer = null;
         if (!dragging) {
-            document.body.classList.remove('moving');
+            document.body.classList.remove("moving");
             if (scrollThaw === null && ANIM_ON)
                 applyAnim();
         }
     }, 180);
 }
-document.addEventListener('dragstart', (e) => {
+document.addEventListener("dragstart", (e) => {
     if (e.defaultPrevented)
         return;
     dragging = true;
-    document.body.classList.add('moving');
+    document.body.classList.add("moving");
     freezeAll();
 });
-for (const type of ['dragend', 'drop']) {
-    document.addEventListener(type, () => { if (dragging) {
-        dragging = false;
-        markMoving();
-    } }, true);
+for (const type of ["dragend", "drop"]) {
+    document.addEventListener(type, () => {
+        if (dragging) {
+            dragging = false;
+            markMoving();
+        }
+    }, true);
 }
-addEventListener('scroll', () => {
+addEventListener("scroll", () => {
     scheduleRender();
     markMoving();
     // Not `|| RM`: under reduced motion a hovered video is the one thing that
@@ -326,21 +347,28 @@ addEventListener('scroll', () => {
         freezeAll();
     else
         clearTimeout(scrollThaw);
-    scrollThaw = setTimeout(() => { scrollThaw = null; releasePendingDetach(); applyAnim(); }, 180);
+    scrollThaw = setTimeout(() => {
+        scrollThaw = null;
+        releasePendingDetach();
+        applyAnim();
+    }, 180);
 }, { passive: true });
 // Master switch. Off = every card holds frame 0 and nothing decodes at all,
 // which is the lightest the grid can be; the observer stops swapping so it
 // cannot undo the freeze behind your back.
-let ANIM_ON = prefs.get('animOn', '1') !== '0';
-rmQuery.addEventListener('change', (e) => { RM = e.matches; applyAnim(); });
+let ANIM_ON = prefs.get("animOn", "1") !== "0";
+rmQuery.addEventListener("change", (e) => {
+    RM = e.matches;
+    applyAnim();
+});
 function applyAnim() {
-    const btn = requireEl('anim');
-    btn.setAttribute('aria-pressed', ANIM_ON ? 'true' : 'false');
-    requireEl('animLabel').textContent = 'Animation: ' + (ANIM_ON ? 'On' : 'Off');
+    const btn = requireEl("anim");
+    btn.setAttribute("aria-pressed", ANIM_ON ? "true" : "false");
+    requireEl("animLabel").textContent = "Animation: " + (ANIM_ON ? "On" : "Off");
     // Same predicate as the observer, so a thaw that arrives while the tab is
     // hidden cannot reach a different answer from the callback beside it.
     const may = mayAnimate(true);
-    grid.querySelectorAll('video[data-play]').forEach(n => {
+    grid.querySelectorAll("video[data-play]").forEach((n) => {
         if (!may) {
             setPlaying(n, false);
             if (!ANIM_ON || document.hidden || (ANIM_HOVER && n !== previewVideo))
@@ -359,51 +387,57 @@ function applyAnim() {
     else if (animIO)
         scheduleAllocate();
     else
-        grid.querySelectorAll('img[data-anim]').forEach(showMotion); // no observer: all
+        grid.querySelectorAll("img[data-anim]").forEach(showMotion); // no observer: all
 }
 function paintAnimAll() {
-    requireEl('animAll').setAttribute('aria-pressed', ANIM_ALL ? 'true' : 'false');
-    requireEl('animAllLabel').textContent = 'All visible: ' + (ANIM_ALL ? 'On' : 'Off');
+    requireEl("animAll").setAttribute("aria-pressed", ANIM_ALL ? "true" : "false");
+    requireEl("animAllLabel").textContent = "All visible: " + (ANIM_ALL ? "On" : "Off");
 }
 function setAnimAll(on) {
     ANIM_ALL = Boolean(on);
-    prefs.set('animAll', ANIM_ALL ? '1' : '0');
+    prefs.set("animAll", ANIM_ALL ? "1" : "0");
     paintAnimAll();
     scheduleAllocate();
 }
-requireEl('animAll').onclick = () => { remember(); setAnimAll(!ANIM_ALL); };
+requireEl("animAll").onclick = () => {
+    remember();
+    setAnimAll(!ANIM_ALL);
+};
 paintAnimAll();
 function paintAnimHover() {
-    requireEl('animHover').setAttribute('aria-pressed', String(ANIM_HOVER));
-    requireEl('animHoverLabel').textContent = 'Hover only: ' + (ANIM_HOVER ? 'On' : 'Off');
-    requireEl('animAll').disabled = ANIM_HOVER;
+    requireEl("animHover").setAttribute("aria-pressed", String(ANIM_HOVER));
+    requireEl("animHoverLabel").textContent = "Hover only: " + (ANIM_HOVER ? "On" : "Off");
+    requireEl("animAll").disabled = ANIM_HOVER;
 }
 function setAnimHover(on) {
     ANIM_HOVER = Boolean(on);
-    prefs.set('animHover', ANIM_HOVER ? '1' : '0');
+    prefs.set("animHover", ANIM_HOVER ? "1" : "0");
     paintAnimHover();
-    for (const n of grid.querySelectorAll('img[data-anim],video[data-play]')) {
-        const thumb = n.closest('.thumb');
+    for (const n of grid.querySelectorAll("img[data-anim],video[data-play]")) {
+        const thumb = n.closest(".thumb");
         if (!thumb)
             continue;
         if (ANIM_HOVER)
-            thumb.setAttribute('tabindex', '0');
+            thumb.setAttribute("tabindex", "0");
         else
-            thumb.removeAttribute('tabindex');
+            thumb.removeAttribute("tabindex");
     }
     applyAnim();
 }
-requireEl('animHover').onclick = () => { remember(); setAnimHover(!ANIM_HOVER); };
+requireEl("animHover").onclick = () => {
+    remember();
+    setAnimHover(!ANIM_HOVER);
+};
 paintAnimHover();
 // "Real video": the original files in <video> players instead of the light
 // animated previews. Changing it rebuilds the mounted video cards, because the
 // element type itself changes -- but never under a drag, which holds references
 // to the cards it is carrying; that rebuild waits for the drag to end.
-let VIDEO_REAL = prefs.get('videoReal', '0') === '1';
+let VIDEO_REAL = prefs.get("videoReal", "0") === "1";
 let videoRebuildPending = false;
 function paintVideoReal() {
-    requireEl('videoReal').setAttribute('aria-pressed', VIDEO_REAL ? 'true' : 'false');
-    requireEl('videoRealLabel').textContent = 'Real video: ' + (VIDEO_REAL ? 'On' : 'Off');
+    requireEl("videoReal").setAttribute("aria-pressed", VIDEO_REAL ? "true" : "false");
+    requireEl("videoRealLabel").textContent = "Real video: " + (VIDEO_REAL ? "On" : "Off");
 }
 function rebuildVideoCards() {
     if (dragKey !== null) {
@@ -412,17 +446,20 @@ function rebuildVideoCards() {
     }
     videoRebuildPending = false;
     for (const c of [...cards.values()])
-        if (c.classList.contains('fmt-video'))
+        if (c.classList.contains("fmt-video"))
             unmountCard(c);
     relayout();
 }
 function setVideoReal(on) {
     const changed = VIDEO_REAL !== Boolean(on);
     VIDEO_REAL = Boolean(on);
-    prefs.set('videoReal', VIDEO_REAL ? '1' : '0');
+    prefs.set("videoReal", VIDEO_REAL ? "1" : "0");
     paintVideoReal();
     if (changed)
         rebuildVideoCards();
 }
-requireEl('videoReal').onclick = () => { remember(); setVideoReal(!VIDEO_REAL); };
+requireEl("videoReal").onclick = () => {
+    remember();
+    setVideoReal(!VIDEO_REAL);
+};
 paintVideoReal();

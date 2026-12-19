@@ -19,15 +19,17 @@ The native media stack consists of:
 |---|---|---|
 | Raster images | `image`, bundled mozjpeg and libwebp | Historical resizing, alpha arithmetic, blankness, content keys and perceptual hashes |
 | SVG | `resvg` | Native rasterization before normal image fitting |
-| TGS/Lottie | Rust document handling and statically linked rlottie | Canonical identity, validation, tint, sampled renderer frames and timing |
+| TGS/Lottie | Rust document handling and pure-Rust `tlottie` crate | Canonical identity, validation, tint, sampled renderer frames and timing |
 | Video | Rust-owned FFmpeg/FFprobe processes | Alpha-aware decoding, full sampled timeline, VP9 conversion and bounded process custody |
 | Logo matching | Rust distance calculations | Exact byte distances, stable first-match ordering and persisted cache identity |
 
-The vendored rlottie source is the renderer revision used by the historical
-`rlottie-python` dependency. Its provenance and licenses are retained in
-[`runtime/vendor/rlottie`](../runtime/vendor/rlottie/NUMERA-SOURCE.md). These native
-libraries compile into the application; end users do not install their language
-runtimes. FFmpeg and FFprobe remain external executables for video operations.
+TGS/Lottie rendering uses the pure-Rust, zero-dependency `tlottie` crate (`v1.0.7`,
+MIT, pinned to `dkaraush/tlottie` revision
+`8f2bbb5555be666a04dcd8c38ba9ab9b6347cca7`). Its license is bundled at
+[`runtime/licenses/tlottie/LICENSE`](../runtime/licenses/tlottie/LICENSE). These
+native libraries compile into the application; end users do not install their
+language runtimes. FFmpeg and FFprobe remain external executables for video
+operations.
 
 PNG and WebP encoders can produce different compressed bytes from historical
 Pillow output. Decoded pixels, durable content identity and declared frame timing

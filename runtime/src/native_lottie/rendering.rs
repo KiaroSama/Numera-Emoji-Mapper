@@ -1,96 +1,75 @@
 use super::{Document, LottieError, Result, load};
 use image::RgbaImage;
-use sha2::{Digest, Sha256};
-use std::{
-    ffi::{CString, c_char, c_void},
-    path::Path,
-    ptr::NonNull,
-};
+use std::path::Path;
 
-unsafe extern "C" {
-    fn lottie_animation_from_data(
-        data: *const c_char,
-        key: *const c_char,
-        resources: *const c_char,
-    ) -> *mut c_void;
-    fn lottie_animation_destroy(animation: *mut c_void);
-    fn lottie_animation_get_size(animation: *const c_void, width: *mut usize, height: *mut usize);
-    fn lottie_animation_get_duration(animation: *const c_void) -> f64;
-    fn lottie_animation_get_totalframe(animation: *const c_void) -> usize;
-    fn lottie_animation_get_framerate(animation: *const c_void) -> f64;
-    fn lottie_animation_get_frame_at_pos(animation: *const c_void, position: f32) -> usize;
-    fn lottie_animation_render(
-        animation: *mut c_void,
-        frame: usize,
-        buffer: *mut u32,
-        width: usize,
-        height: usize,
-        stride: usize,
-    );
-}
-
-/// Owns one engine animation; calls are synchronous and cannot outlive the instance.
+/// Owns one pure-Rust `tlottie` renderer instance; calls are synchronous and single-threaded.
 pub struct Animation {
-    handle: NonNull<c_void>,
+    renderer: tlottie::CPURenderer,
 }
-impl Drop for Animation {
-    fn drop(&mut self) {
-        unsafe {
-            lottie_animation_destroy(self.handle.as_ptr());
-        }
-    }
-}
+
 impl Animation {
     pub fn from_document(document: &Document) -> Result<Self> {
         document.preflight_image_assets()?;
-        let text = CString::new(document.json(false, true))
-            .map_err(|_| LottieError::new("ValueError", "Lottie JSON contains a NUL byte"))?;
-        // Hash the data as its cache key, never reuse the wrapper's empty key across documents.
-        let key = CString::new(
-            Sha256::digest(text.as_bytes())
-                .iter()
-                .map(|b| format!("{b:02x}"))
-                .collect::<String>(),
-        )
-        .expect("hex key");
-        // Native loadFromData copies its strings; all returned pixel storage is separately owned.
-        let pointer =
-            unsafe { lottie_animation_from_data(text.as_ptr(), key.as_ptr(), c"".as_ptr()) };
-        let handle = NonNull::new(pointer).ok_or_else(|| {
-            LottieError::new("RuntimeError", "rlottie could not load the Lottie document")
-        })?;
-        let result = Self { handle };
+        let text = document.json(false, true);
+        if text.as_bytes().contains(&0) {
+            return Err(LottieError::new(
+                "ValueError",
+                "Lottie JSON contains a NUL byte",
+            ));
+        }
+        let composition = tlottie::Composition::parse(text.as_bytes(), &tlottie::Limits::default())
+            .map_err(|err| {
+                LottieError::new(
+                    "RuntimeError",
+                    format!("tlottie could not load the Lottie document: {err}"),
+                )
+            })?;
+        let result = Self {
+            renderer: tlottie::CPURenderer::new(composition),
+        };
         if !result.frame_rate().is_finite()
             || result.frame_rate() <= 0.
             || !result.duration().is_finite()
+            || result.duration() <= 0.
             || result.total_frames() == 0
         {
             return Err(LottieError::new(
                 "RuntimeError",
-                "rlottie animation has an invalid or empty timeline",
+                "tlottie animation has an invalid or empty timeline",
             ));
         }
         Ok(result)
     }
+
     pub fn from_path(path: &Path) -> Result<Self> {
         Self::from_document(&load(path)?)
     }
+
+    fn frame_span(&self) -> f64 {
+        (f64::from(self.renderer.composition().out_point)
+            - f64::from(self.renderer.composition().in_point))
+        .max(0.0)
+    }
+
     pub fn frame_rate(&self) -> f64 {
-        unsafe { lottie_animation_get_framerate(self.handle.as_ptr()) }
+        f64::from(self.renderer.composition().frame_rate)
     }
+
     pub fn total_frames(&self) -> usize {
-        unsafe { lottie_animation_get_totalframe(self.handle.as_ptr()) }
+        self.frame_span().round() as usize + 1
     }
+
     pub fn duration(&self) -> f64 {
-        unsafe { lottie_animation_get_duration(self.handle.as_ptr()) }
+        self.frame_span() / self.frame_rate()
     }
+
     pub fn size(&self) -> (usize, usize) {
-        let (mut w, mut h) = (0, 0);
-        unsafe {
-            lottie_animation_get_size(self.handle.as_ptr(), &mut w, &mut h);
-        }
-        (w, h)
+        (
+            self.renderer.composition().width as usize,
+            self.renderer.composition().height as usize,
+        )
     }
+
     pub fn frame_at_pos(&self, pos: f64) -> Result<usize> {
         if !pos.is_finite() || !(0.0..=1.0).contains(&pos) {
             return Err(LottieError::new(
@@ -98,9 +77,10 @@ impl Animation {
                 "Lottie position must be finite and between 0 and 1",
             ));
         }
-        Ok(unsafe { lottie_animation_get_frame_at_pos(self.handle.as_ptr(), pos as f32) })
+        Ok((pos * self.frame_span()).round() as usize)
     }
-    /// Frame is relative to the animation in-point. The historical native C API uses integer frames.
+
+    /// Frame is relative to the animation in-point.
     pub fn render_rgba(&mut self, frame: f64, width: u32, height: u32) -> Result<RgbaImage> {
         if !frame.is_finite()
             || frame < 0.
@@ -113,6 +93,13 @@ impl Animation {
                 "invalid Lottie frame or output dimensions",
             ));
         }
+        let max_dim = tlottie::Limits::default().max_dimension;
+        if width > max_dim || height > max_dim {
+            return Err(LottieError::new(
+                "ValueError",
+                "Lottie output dimensions are too large",
+            ));
+        }
         let pixels = (width as usize)
             .checked_mul(height as usize)
             .filter(|n| *n <= 64 * 1024 * 1024)
@@ -120,24 +107,24 @@ impl Animation {
                 LottieError::new("ValueError", "Lottie output dimensions are too large")
             })?;
         let mut surface = vec![0_u32; pixels];
-        // SAFETY: surface owns width*height aligned pixels; stride and all dimensions match.
-        unsafe {
-            lottie_animation_render(
-                self.handle.as_ptr(),
-                frame as usize,
-                surface.as_mut_ptr(),
-                width as usize,
-                height as usize,
-                width as usize * 4,
-            );
-        }
+        self.renderer
+            .render(
+                frame as f32,
+                &mut surface,
+                width,
+                height,
+                tlottie::RenderOptions::default(),
+            )
+            .map_err(|err| {
+                LottieError::new("RuntimeError", format!("tlottie render failed: {err}"))
+            })?;
+        // Default `ChannelOrder::Rgba` writes premultiplied 0xAABBGGRR words,
+        // which in little-endian byte order are already [R, G, B, A].
         let mut rgba = Vec::with_capacity(pixels * 4);
-        // rlottie emits native-endian ARGB32. The historical wrapper interprets those channels
-        // as BGRA without unpremultiplication; preserving that step keeps preview appearance.
         for p in surface {
-            rgba.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, p as u8, (p >> 24) as u8]);
+            rgba.extend_from_slice(&p.to_le_bytes());
         }
         RgbaImage::from_raw(width, height, rgba)
-            .ok_or_else(|| LottieError::new("RuntimeError", "invalid rlottie raster buffer"))
+            .ok_or_else(|| LottieError::new("RuntimeError", "invalid tlottie raster buffer"))
     }
 }

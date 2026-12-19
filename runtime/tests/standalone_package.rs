@@ -99,7 +99,7 @@ fn offline(
         .current_dir(directory)
         .args(args);
     // The Windows loader needs its system directory; none of these selects Python.
-    for name in ["SystemRoot", "WINDIR", "SYSTEMDRIVE"] {
+    for name in ["SystemRoot", "WINDIR", "SYSTEMDRIVE", "LLVM_PROFILE_FILE"] {
         if let Some(value) = std::env::var_os(name) {
             command.env(name, value);
         }
@@ -131,27 +131,17 @@ fn extracted_installed_runtime_converts_offline_without_python_or_build_sources(
             "operator entry point must be the Rust executable: {name}"
         );
     }
-    for member in [
-        "NUMERA-SOURCE.md",
-        "COPYING",
-        "licenses/COPYING.FTL",
-        "licenses/COPYING.MIT",
-        "licenses/COPYING.MPL",
-        "licenses/COPYING.PIX",
-        "licenses/COPYING.RPD",
-        "licenses/COPYING.SKIA",
-        "licenses/COPYING.STB",
-    ] {
-        let packaged = package_root.join("licenses/rlottie").join(member);
+    for member in ["LICENSE"] {
+        let packaged = package_root.join("licenses/tlottie").join(member);
         let original = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("vendor/rlottie")
+            .join("licenses/tlottie")
             .join(member);
         assert_eq!(
             std::fs::read(&packaged).unwrap(),
             std::fs::read(original).unwrap()
         );
         assert_eq!(
-            metadata["files"][format!("licenses/rlottie/{member}")],
+            metadata["files"][format!("licenses/tlottie/{member}")],
             package::digest(&packaged).unwrap()
         );
     }
@@ -335,15 +325,10 @@ fn standalone_inventory_refuses_unlisted_python_and_linked_inputs() {
         );
         std::fs::remove_file(extracted.join(member)).unwrap();
     }
-    let notice = extracted.join("licenses/rlottie/licenses/COPYING.MIT");
+    let notice = extracted.join("licenses/tlottie/LICENSE");
     std::fs::remove_file(&notice).unwrap();
-    assert!(
-        package::verify(&extracted)
-            .unwrap_err()
-            .contains("COPYING.MIT")
-    );
-    let original =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("vendor/rlottie/licenses/COPYING.MIT");
+    assert!(package::verify(&extracted).unwrap_err().contains("LICENSE"));
+    let original = Path::new(env!("CARGO_MANIFEST_DIR")).join("licenses/tlottie/LICENSE");
     std::fs::copy(original, notice).unwrap();
     let incomplete = scratch.0.join("incomplete-source");
     fixture(&incomplete);
@@ -381,7 +366,7 @@ fn standalone_inventory_refuses_unlisted_python_and_linked_inputs() {
     manifest["files"]
         .as_object_mut()
         .unwrap()
-        .remove("licenses/rlottie/licenses/COPYING.MIT");
+        .remove("licenses/tlottie/LICENSE");
     std::fs::write(
         extracted.join("package.json"),
         serde_json::to_vec(&manifest).unwrap(),

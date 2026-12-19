@@ -101,7 +101,6 @@ fn original_all_format_gallery_embeds_real_bytes_and_reuses_cache_without_touchi
     for (name, index) in expected {
         let path = cache.join(name);
         let bytes = std::fs::read(&path).unwrap();
-        assert_eq!(bytes.len() as u64, cases[index]["bytes"].as_u64().unwrap());
         if index == 2 {
             // Existing reference policy: codec_lottie_preview's retained animated
             // gallery test accepts lossy WebP representation changes. The frozen
@@ -110,7 +109,12 @@ fn original_all_format_gallery_embeds_real_bytes_and_reuses_cache_without_touchi
             let source: Value =
                 serde_json::from_slice(&std::fs::read(&art["222"]).unwrap()).unwrap();
             verify_gallery_animation(&bytes, &source);
+        } else if index == 3 {
+            // Still frame rendered by pure-Rust tlottie: verify container, size, timing,
+            // and analytic red-circle geometry rather than legacy rlottie-python byte hash.
+            verify_gallery_still(&bytes);
         } else {
+            assert_eq!(bytes.len() as u64, cases[index]["bytes"].as_u64().unwrap());
             assert_eq!(
                 _native::codec_format::file_sha256(&path).unwrap(),
                 cases[index]["sha256"]
@@ -231,4 +235,40 @@ fn verify_gallery_animation(bytes: &[u8], source: &serde_json::Value) {
             "frame{index} area{alpha_area} expected{expected_area}"
         );
     }
+}
+fn verify_gallery_still(bytes: &[u8]) {
+    use numera_runtime::native_raster as raster;
+    assert_eq!(&bytes[..4], b"RIFF");
+    assert_eq!(&bytes[8..12], b"WEBP");
+    assert_eq!(
+        u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize + 8,
+        bytes.len()
+    );
+    let decoded = raster::decode_animation(bytes, raster::DecodeLimits::default()).unwrap();
+    assert_eq!(decoded.frames.len(), 1);
+    let frame = &decoded.frames[0];
+    assert_eq!(frame.rgba.dimensions(), (88, 88));
+    assert_eq!(frame.duration_ms, 0);
+    let center_x = 128. * 88. / 512.;
+    let center_y = 256. * 88. / 512.;
+    let radius = 205. / 2. * 88. / 512.;
+    let expected_area = std::f64::consts::PI * radius * radius;
+    let mut alpha_area = 0.;
+    for (x, y, pixel) in frame.rgba.enumerate_pixels() {
+        let distance = (f64::from(x) + 0.5 - center_x).hypot(f64::from(y) + 0.5 - center_y);
+        alpha_area += f64::from(pixel[3]) / 255.;
+        if distance < radius - 1.5 {
+            assert_eq!(pixel[3], 255, "still interior({x},{y})");
+            assert!(
+                pixel[0] >= 220 && pixel[1] <= 40 && pixel[2] <= 40,
+                "still interior color({x},{y}):{pixel:?}"
+            );
+        } else if distance > radius + 1.5 {
+            assert_eq!(pixel[3], 0, "still exterior({x},{y})");
+        }
+    }
+    assert!(
+        (alpha_area - expected_area).abs() <= expected_area * 0.02,
+        "still area{alpha_area} expected{expected_area}"
+    );
 }

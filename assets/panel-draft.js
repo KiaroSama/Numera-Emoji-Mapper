@@ -10,12 +10,12 @@ let pendingSaveSnapshot = null;
 function snapshot() {
     const packs = [];
     for (const x of ITEMS) {
-        if (typeof x.pack === 'number')
+        if (typeof x.pack === "number")
             packs.push([x.key, x.pack]);
     }
     return {
-        order: ITEMS.map(x => x.key),
-        included: ITEMS.filter(x => x.included).map(x => x.key),
+        order: ITEMS.map((x) => x.key),
+        included: ITEMS.filter((x) => x.included).map((x) => x.key),
         packs,
         picked: [...picked],
         selMode,
@@ -29,7 +29,7 @@ function snapshot() {
         animAll: ANIM_ALL,
         animHover: ANIM_HOVER,
         videoReal: VIDEO_REAL,
-        bg: BGS.find(x => document.body.classList.contains('bg-' + x)) ?? 'checker',
+        bg: BGS.find((x) => document.body.classList.contains("bg-" + x)) ?? "checker",
     };
 }
 function remember(snap) {
@@ -51,7 +51,9 @@ function applyOrder(order) {
     ITEMS.sort((a, b) => (pos.get(a.key) ?? 0) - (pos.get(b.key) ?? 0));
 }
 function applySnapshot(snap, persist = true) {
-    const before = ITEMS.filter(x => !x.isLogo).map(x => x.key).join('\0');
+    const before = ITEMS.filter((x) => !x.isLogo)
+        .map((x) => x.key)
+        .join("\0");
     restoring = true;
     try {
         applyOrder(snap.order);
@@ -76,7 +78,7 @@ function applySnapshot(snap, persist = true) {
         for (const [k, v] of snap.holds ?? [])
             holdOrigins.set(k, v);
         holdRuns.clear();
-        const held = new Set(ITEMS.filter(it => !it.isLogo && !it.included).map(it => it.key));
+        const held = new Set(ITEMS.filter((it) => !it.isLogo && !it.included).map((it) => it.key));
         for (const [key, run] of readHoldRuns(snap.runs))
             if (held.has(key))
                 holdRuns.set(key, run);
@@ -87,16 +89,16 @@ function applySnapshot(snap, persist = true) {
         lastPick = snap.lastPick;
         lastHeldPick = snap.lastHeldPick ?? null;
         lastClickKey = snap.lastClickKey;
-        document.body.classList.toggle('selmode', selMode);
-        requireEl('selmode').setAttribute('aria-pressed', String(selMode));
+        document.body.classList.toggle("selmode", selMode);
+        requireEl("selmode").setAttribute("aria-pressed", String(selMode));
         paintSelLabel();
         ANIM_ON = snap.anim;
-        prefs.set('animOn', ANIM_ON ? '1' : '0');
-        if ('animAll' in snap)
+        prefs.set("animOn", ANIM_ON ? "1" : "0");
+        if ("animAll" in snap)
             setAnimAll(snap.animAll);
-        if ('animHover' in snap && ANIM_HOVER !== snap.animHover)
+        if ("animHover" in snap && ANIM_HOVER !== snap.animHover)
             setAnimHover(snap.animHover);
-        if ('videoReal' in snap)
+        if ("videoReal" in snap)
             setVideoReal(snap.videoReal);
         // Zoom must read rows for the restored inclusion/order, not a now-held anchor.
         anchorPackLogos();
@@ -106,7 +108,11 @@ function applySnapshot(snap, persist = true) {
         updateCount();
         applyAnim();
         markSelDirty();
-        if (persist && before !== ITEMS.filter(x => !x.isLogo).map(x => x.key).join('\0'))
+        if (persist &&
+            before !==
+                ITEMS.filter((x) => !x.isLogo)
+                    .map((x) => x.key)
+                    .join("\0"))
             saveOrder();
         updateHistoryButtons();
     }
@@ -121,7 +127,7 @@ function undo() {
     future.push(snapshot());
     applySnapshot(prev);
     pastTopSig = past.length ? JSON.stringify(past[past.length - 1]) : null;
-    toast('Undone');
+    toast("Undone");
 }
 function redo() {
     const next = future.pop();
@@ -130,29 +136,29 @@ function redo() {
     past.push(snapshot());
     pastTopSig = JSON.stringify(past[past.length - 1]);
     applySnapshot(next);
-    toast('Redone');
+    toast("Redone");
 }
 function updateHistoryButtons() {
-    requireEl('undo').disabled = !past.length;
-    requireEl('redo').disabled = !future.length;
+    requireEl("undo").disabled = !past.length;
+    requireEl("redo").disabled = !future.length;
 }
-requireEl('undo').onclick = undo;
-requireEl('redo').onclick = redo;
-addEventListener('keydown', (e) => {
+requireEl("undo").onclick = undo;
+requireEl("redo").onclick = redo;
+addEventListener("keydown", (e) => {
     if (!(e.ctrlKey || e.metaKey) ||
         (e.target instanceof Element && e.target.closest('input,textarea,[contenteditable="true"]')))
         return;
     const k = e.key.toLowerCase();
-    if (k === 'z' && !e.shiftKey) {
+    if (k === "z" && !e.shiftKey) {
         e.preventDefault();
         undo();
     }
-    else if (k === 'y' || (k === 'z' && e.shiftKey)) {
+    else if (k === "y" || (k === "z" && e.shiftKey)) {
         e.preventDefault();
         redo();
     }
 });
-requireEl('resetAll').onclick = () => {
+requireEl("resetAll").onclick = () => {
     if (!savedSnapshot)
         return;
     remember();
@@ -160,28 +166,35 @@ requireEl('resetAll').onclick = () => {
     // A previously queued Save must not arrive later and overwrite the reset.
     if (pendingSel !== null || selFlight)
         queueSelection(snapshot());
-    toast('Restored the last Save');
+    toast("Restored the last Save");
 };
 function isNullableString(value) {
-    return value === null || typeof value === 'string';
+    return value === null || typeof value === "string";
 }
 function isPackRef(value) {
-    return value === null
-        || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
-        || (typeof value === 'string' && /^new:(0|[1-9][0-9]*)$/.test(value) && Number.isSafeInteger(Number(value.slice(4))));
+    return (value === null ||
+        (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) ||
+        (typeof value === "string" &&
+            /^new:(0|[1-9][0-9]*)$/.test(value) &&
+            Number.isSafeInteger(Number(value.slice(4)))));
 }
 function readHoldRuns(raw) {
     const out = new Map();
     if (!Array.isArray(raw))
         return out;
     for (const entry of raw) {
-        if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== 'string')
+        if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== "string")
             continue;
         const run = entry[1];
-        if (!isJsonRecord(run) || typeof run.slot !== 'number' || !Number.isSafeInteger(run.slot) || run.slot < 0)
+        if (!isJsonRecord(run) ||
+            typeof run.slot !== "number" ||
+            !Number.isSafeInteger(run.slot) ||
+            run.slot < 0)
             continue;
-        if (!isNullableString(run.first) || !isNullableString(run.last)
-            || !isNullableString(run.before) || !isNullableString(run.after))
+        if (!isNullableString(run.first) ||
+            !isNullableString(run.last) ||
+            !isNullableString(run.before) ||
+            !isNullableString(run.after))
             continue;
         const base = {
             first: run.first,
@@ -203,29 +216,43 @@ function readHoldRuns(raw) {
 // alone kept a file nothing could read back, and an afternoon of reordering was
 // lost that way once.
 function exportDraft() {
-    const blob = new Blob([JSON.stringify({ version: 1, snapshot: snapshot() }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: 1, snapshot: snapshot() }, null, 2)], {
+        type: "application/json",
+    });
     const url = URL.createObjectURL(blob);
-    const a = el('a');
+    const a = el("a");
     a.href = url;
-    a.download = 'numera-emoji-mapper-draft.json';
+    a.download = "numera-emoji-mapper-draft.json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 // Validate fields consumed by mergeDraft before remembering or applying state.
 // Older drafts may omit optional lists or use null for their empty value.
 function validDraftSnapshot(snap) {
-    const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-    const index = (value) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+    const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+    const index = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
     const pack = (value) => value === null || (index(value) && value > 0);
-    const originPack = (value) => pack(value) || (typeof value === 'string' &&
-        /^new:(0|[1-9][0-9]*)$/.test(value) && index(Number(value.slice(4))));
-    const keys = (value) => Array.isArray(value) && value.every(key => typeof key === 'string');
-    const entries = (value, valid) => value == null || (Array.isArray(value) && value.every(entry => Array.isArray(entry) && entry.length === 2 && typeof entry[0] === 'string' && valid(entry[1])));
-    const origin = (value) => record(value) && index(value.index) && index(value.slot) &&
+    const originPack = (value) => pack(value) ||
+        (typeof value === "string" &&
+            /^new:(0|[1-9][0-9]*)$/.test(value) &&
+            index(Number(value.slice(4))));
+    const keys = (value) => Array.isArray(value) && value.every((key) => typeof key === "string");
+    const entries = (value, valid) => value == null ||
+        (Array.isArray(value) &&
+            value.every((entry) => Array.isArray(entry) &&
+                entry.length === 2 &&
+                typeof entry[0] === "string" &&
+                valid(entry[1])));
+    const origin = (value) => record(value) &&
+        index(value.index) &&
+        index(value.slot) &&
         originPack(value.pack) &&
-        (value.anchor == null || typeof value.anchor === 'string');
-    return record(snap) && keys(snap.order) && (snap.included == null || keys(snap.included)) &&
-        entries(snap.packs, pack) && entries(snap.holds, origin);
+        (value.anchor == null || typeof value.anchor === "string");
+    return (record(snap) &&
+        keys(snap.order) &&
+        (snap.included == null || keys(snap.included)) &&
+        entries(snap.packs, pack) &&
+        entries(snap.holds, origin));
 }
 /** The page's own state with the draft's decisions laid over the keys both
  *  know. The catalog may have moved on since the export: keys the page no
@@ -234,20 +261,22 @@ function validDraftSnapshot(snap) {
 function mergeDraft(snap) {
     const page = snapshot();
     const inPage = new Set(page.order);
-    const kept = new Set(snap.order.filter(k => inPage.has(k)));
+    const kept = new Set(snap.order.filter((k) => inPage.has(k)));
     // Only the unassigned brand logo is fixed first. A numbered live logo keeps
     // its place beside that pack's cards in the imported snapshot.
-    const logos = page.order.filter(k => {
-        const item = ITEMS.find(x => x.key === k);
+    const logos = page.order.filter((k) => {
+        const item = ITEMS.find((x) => x.key === k);
         return item?.isLogo && item.pack == null;
     });
-    const order = [...logos,
-        ...snap.order.filter(k => kept.has(k) && !logos.includes(k)),
-        ...page.order.filter(k => !kept.has(k) && !logos.includes(k))];
-    const from = (k, draftVal, pageVal) => kept.has(k) ? draftVal : pageVal;
+    const order = [
+        ...logos,
+        ...snap.order.filter((k) => kept.has(k) && !logos.includes(k)),
+        ...page.order.filter((k) => !kept.has(k) && !logos.includes(k)),
+    ];
+    const from = (k, draftVal, pageVal) => (kept.has(k) ? draftVal : pageVal);
     const dInc = new Set(snap.included ?? []);
     const pInc = new Set(page.included);
-    const included = order.filter(k => from(k, dInc, pInc).has(k));
+    const included = order.filter((k) => from(k, dInc, pInc).has(k));
     const dPacks = new Map(snap.packs ?? []);
     const pPacks = new Map(page.packs);
     const packs = [];
@@ -256,7 +285,7 @@ function mergeDraft(snap) {
         if (!map.has(k))
             continue;
         const pk = map.get(k);
-        if (typeof pk === 'number')
+        if (typeof pk === "number")
             packs.push([k, pk]);
     }
     const inc = new Set(included);
@@ -283,10 +312,18 @@ function mergeDraft(snap) {
             runs.push([k, value]);
     }
     return {
-        merged: { ...page, order, included, packs, holds, runs, picked: page.picked.filter(k => inc.has(k)) },
+        merged: {
+            ...page,
+            order,
+            included,
+            packs,
+            holds,
+            runs,
+            picked: page.picked.filter((k) => inc.has(k)),
+        },
         kept: kept.size,
-        dropped: snap.order.filter(k => !inPage.has(k)).length,
-        added: page.order.filter(k => !kept.has(k) && !logos.includes(k)).length,
+        dropped: snap.order.filter((k) => !inPage.has(k)).length,
+        added: page.order.filter((k) => !kept.has(k) && !logos.includes(k)).length,
     };
 }
 function importDraft(text) {
@@ -295,15 +332,15 @@ function importDraft(text) {
         doc = JSON.parse(text);
     }
     catch {
-        toast('Not a draft file');
+        toast("Not a draft file");
         return false;
     }
-    const record = doc !== null && typeof doc === 'object' && !Array.isArray(doc)
+    const record = doc !== null && typeof doc === "object" && !Array.isArray(doc)
         ? doc
         : null;
     const snap = record?.snapshot;
     if (!record || record.version !== 1 || !validDraftSnapshot(snap)) {
-        toast('Not a draft this panel can read');
+        toast("Not a draft this panel can read");
         return false;
     }
     const { merged, kept, dropped, added } = mergeDraft(snap);
@@ -313,9 +350,9 @@ function importDraft(text) {
     toast(`Imported: ${kept} kept, ${dropped} not in this catalog, ${added} new since the draft. Review, then Save.`);
     return true;
 }
-const draftFile = requireEl('draftFile');
-requireEl('importDraft').onclick = () => draftFile.click();
-draftFile.addEventListener('change', () => {
+const draftFile = requireEl("draftFile");
+requireEl("importDraft").onclick = () => draftFile.click();
+draftFile.addEventListener("change", () => {
     const file = draftFile.files?.[0];
     if (!file)
         return;
@@ -325,12 +362,12 @@ draftFile.addEventListener('change', () => {
             importDraft(String(reader.result));
         }
         finally {
-            draftFile.value = '';
+            draftFile.value = "";
         }
     };
     reader.onerror = reader.onabort = () => {
-        draftFile.value = '';
-        toast('Could not read the draft file.');
+        draftFile.value = "";
+        toast("Could not read the draft file.");
     };
     reader.readAsText(file);
 });

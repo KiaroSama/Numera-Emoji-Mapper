@@ -51,8 +51,8 @@ let orderStuck = false;
 let selStuck = false;
 let refusedOrder = null;
 let refusedSel = null;
-const orderSig = (keys) => keys.join('\0');
-const currentOrder = () => ITEMS.filter(x => !x.isLogo).map(x => x.key);
+const orderSig = (keys) => keys.join("\0");
+const currentOrder = () => ITEMS.filter((x) => !x.isLogo).map((x) => x.key);
 let ackedOrder = orderSig(currentOrder());
 // Draft imports change the visible order without submitting it. Keep that
 // state protected even when neither queue has seen the imported arrangement.
@@ -64,7 +64,7 @@ function orderDirty() {
 // while a Save is in flight, or with no Save pressed at all, are unsaved work
 // that neither of those told anyone about. An acknowledgement may retire the
 // snapshot it carried and nothing newer.
-const selSig = (keys) => keys.slice().sort().join('\0');
+const selSig = (keys) => keys.slice().sort().join("\0");
 // Scope, exclusions AND intended packs are one Save, never a live-model retry.
 //   `excluded` is full-state -- every key it does not name becomes included --
 //   so `known` has to say WHAT THIS PAGE CAN SEE, or the server must assume the
@@ -75,40 +75,46 @@ const selSig = (keys) => keys.slice().sort().join('\0');
 //   point of the panel: the server holds what is live, so the difference
 //   between the two IS the move plan it writes out.
 function selectionBody() {
-    const real = ITEMS.filter(x => !x.isLogo);
+    const real = ITEMS.filter((x) => !x.isLogo);
     const packs = [];
     for (const x of real) {
-        if (typeof x.pack === 'number')
+        if (typeof x.pack === "number")
             packs.push([x.key, x.pack]);
     }
     return {
-        excluded: real.filter(x => !x.included).map(x => x.key),
-        known: real.map(x => x.key),
+        excluded: real.filter((x) => !x.included).map((x) => x.key),
+        known: real.map((x) => x.key),
         packs,
     };
 }
 // The page never gains or loses a key -- a reorder keeps the same set -- so the
 // sorted scope is computed once instead of on every click that marks the page dirty.
-const KNOWN_SORTED = ITEMS.filter(x => !x.isLogo).map(x => x.key).sort();
+const KNOWN_SORTED = ITEMS.filter((x) => !x.isLogo)
+    .map((x) => x.key)
+    .sort();
 function selectionSig(body) {
     const known = body.known.length === KNOWN_SORTED.length ? KNOWN_SORTED : body.known.slice().sort();
     return JSON.stringify([
         known,
         body.excluded.slice().sort(),
-        body.packs.map(p => [p[0], p[1]]).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0),
+        body.packs
+            .map((p) => [p[0], p[1]])
+            .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)),
     ]);
 }
 let ackedSel = selectionSig(selectionBody());
 function currentExcluded() {
-    return ITEMS.filter(x => !x.isLogo && !x.included).map(x => x.key);
+    return ITEMS.filter((x) => !x.isLogo && !x.included).map((x) => x.key);
 }
 /** Does the visible selection differ from what the server has acknowledged? */
-function selDirty() { return selectionSig(selectionBody()) !== ackedSel; }
+function selDirty() {
+    return selectionSig(selectionBody()) !== ackedSel;
+}
 /** Show it on the control you would press to fix it. */
 function markSelDirty() {
-    const b = document.getElementById('save');
+    const b = document.getElementById("save");
     if (b)
-        b.classList.toggle('dirty', selDirty() || orderDirty());
+        b.classList.toggle("dirty", selDirty() || orderDirty());
 }
 function setAlert(spec) {
     if (spec?.why === lastAlert?.why && spec?.permanent === lastAlert?.permanent)
@@ -116,28 +122,30 @@ function setAlert(spec) {
     if (spec && !spec.permanent && lastAlert?.permanent && (selStuck || orderStuck))
         return;
     lastAlert = spec;
-    const a = requireEl('alert');
+    const a = requireEl("alert");
     a.replaceChildren();
     if (spec) {
-        const message = document.createElement('span');
-        const title = document.createElement('b');
-        title.textContent = 'Not saving.';
+        const message = document.createElement("span");
+        const title = document.createElement("b");
+        title.textContent = "Not saving.";
         const guidance = spec.permanent
-            ? 'Automatic retries are paused for this change. Export the draft, reload this page, then import the draft to review and save.'
-            : 'Keep this tab open. Eligible saves resume when the panel is reachable.';
-        message.append(title, ' ' + spec.why + ' ' + guidance);
-        const button = document.createElement('button');
-        button.id = 'exportDraft';
-        button.type = 'button';
-        button.textContent = 'Export draft';
-        button.addEventListener('click', exportDraft);
+            ? "Automatic retries are paused for this change. Export the draft, reload this page, then import the draft to review and save."
+            : "Keep this tab open. Eligible saves resume when the panel is reachable.";
+        message.append(title, " " + spec.why + " " + guidance);
+        const button = document.createElement("button");
+        button.id = "exportDraft";
+        button.type = "button";
+        button.textContent = "Export draft";
+        button.addEventListener("click", exportDraft);
         a.append(message, button);
     }
-    a.classList.toggle('show', Boolean(spec));
+    a.classList.toggle("show", Boolean(spec));
     measure();
     render();
 }
-function offline(why, permanent = false) { setAlert({ why, permanent }); }
+function offline(why, permanent = false) {
+    setAlert({ why, permanent });
+}
 /** Take the warning down only when there is nothing left to write.
  *
  *  A ping proves the process is alive, never that anything was stored, and a
@@ -148,7 +156,7 @@ function clearAlertIfClean() {
         setAlert(null);
 }
 function isJsonRecord(value) {
-    return value !== null && typeof value === 'object' && !Array.isArray(value);
+    return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 /**
  * POST with the mutation token, refreshing it once on 403.
@@ -177,39 +185,41 @@ async function apiPost(path, body) {
                 ac.abort();
             }
             catch { }
-            reject(new Error('deadline'));
+            reject(new Error("deadline"));
         }, REQUEST_TIMEOUT);
     });
     const bounded = (p) => Promise.race([p, deadline]);
     try {
         const send = () => fetch(path, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-Panel-Token': TOK },
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Panel-Token": TOK },
             body: JSON.stringify(body),
             signal: ac.signal,
         });
         let r = await bounded(send());
         // Keep the token refresh inside the original save deadline.
-        if (r.status === 403 && await bounded(refreshToken(ac.signal)))
+        if (r.status === 403 && (await bounded(refreshToken(ac.signal))))
             r = await bounded(send());
         let json;
         try {
             json = await bounded(r.json());
         }
-        catch (err) {
+        catch (error) {
             // A successful status without a complete acknowledgement proves nothing.
             // Keep a non-success status useful even when its error body is malformed.
             if (r.ok)
-                throw err;
+                throw error;
             json = {};
         }
         const data = isJsonRecord(json) ? json : null;
         if (r.ok) {
-            const count = (n) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
-            if (r.status !== 200 || data === null || data.ok !== true ||
-                (path === '/api/save' && (!count(data.included) || !count(data.excluded))) ||
-                (path === '/api/order' && !count(data.count))) {
-                throw new Error('invalid save acknowledgement');
+            const count = (n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+            if (r.status !== 200 ||
+                data === null ||
+                data.ok !== true ||
+                (path === "/api/save" && (!count(data.included) || !count(data.excluded))) ||
+                (path === "/api/order" && !count(data.count))) {
+                throw new Error("invalid save acknowledgement");
             }
         }
         return { ok: r.ok, status: r.status, json: data ?? {} };
@@ -221,7 +231,7 @@ async function apiPost(path, body) {
     }
 }
 async function refreshToken(signal) {
-    const res = await fetch('/', { cache: 'no-store', signal });
+    const res = await fetch("/", { cache: "no-store", signal });
     if (!res.ok)
         return false;
     const html = await res.text();
@@ -243,28 +253,32 @@ async function refreshToken(signal) {
  * then, so two saves can never race for the same catalog rows.
  */
 async function flushOrder(order) {
-    if (orderFlight || orderStuck || Date.now() < orderNextAt || pendingOrder === null || order !== pendingOrder)
+    if (orderFlight ||
+        orderStuck ||
+        Date.now() < orderNextAt ||
+        pendingOrder === null ||
+        order !== pendingOrder)
         return false;
     const rev = orderRev;
     orderFlight = rev;
     let r;
     try {
-        r = await apiPost('/api/order', { order });
+        r = await apiPost("/api/order", { order });
     }
     catch {
-        return failOrder('The panel at this address is not responding.', 0, order);
+        return failOrder("The panel at this address is not responding.", 0, order);
     }
     if (!r.ok) {
         return failOrder(PERMANENT.has(r.status)
-            ? 'The panel rejected this arrangement — its catalog no longer matches '
-                + 'this page. Export the draft before reconciling the catalog.'
-            : 'The panel refused the save (HTTP ' + r.status + ').', r.status, order);
+            ? "The panel rejected this arrangement — its catalog no longer matches " +
+                "this page. Export the draft before reconciling the catalog."
+            : "The panel refused the save (HTTP " + r.status + ").", r.status, order);
     }
     orderFlight = 0;
     orderBackoff = 0;
     orderStuck = false;
     ackedOrder = orderSig(order);
-    logUI('save_succeeded', { revision: rev, count: order.length });
+    logUI("save_succeeded", { revision: rev, count: order.length });
     // Only the acknowledged revision is saved. An arrangement made WHILE this was
     // in flight is still at risk and goes next, instead of being forgotten the
     // moment an older save came back ✓.
@@ -278,7 +292,7 @@ async function flushOrder(order) {
     return true;
 }
 function failOrder(why, status, submitted) {
-    logUI('save_failed', { status, revision: orderFlight });
+    logUI("save_failed", { status, revision: orderFlight });
     orderFlight = 0;
     // The failed snapshot is deliberately NOT written back to pendingOrder: that
     // already holds the newest arrangement, which is this one or something later,
@@ -313,8 +327,10 @@ function kickOrder(ms) {
     if (pendingOrder === null || orderFlight || orderStuck)
         return;
     orderNextAt = Date.now() + ms; // the heartbeat reads this too
-    orderWait = setTimeout(() => { if (pendingOrder !== null)
-        void flushOrder(pendingOrder); }, ms);
+    orderWait = setTimeout(() => {
+        if (pendingOrder !== null)
+            void flushOrder(pendingOrder);
+    }, ms);
 }
 function saveOrder() {
     pendingOrder = currentOrder();
@@ -336,7 +352,10 @@ setInterval(async () => {
         return;
     pingFlight = true;
     try {
-        const r = await fetch('/api/ping', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+        const r = await fetch("/api/ping", {
+            cache: "no-store",
+            signal: AbortSignal.timeout(4000),
+        });
         if (!r.ok)
             throw new Error(String(r.status));
         const now = Date.now();
@@ -349,7 +368,7 @@ setInterval(async () => {
         clearAlertIfClean();
     }
     catch {
-        offline('The panel process is not reachable.');
+        offline("The panel process is not reachable.");
     }
     finally {
         pingFlight = false;
@@ -359,7 +378,7 @@ setInterval(async () => {
 // Either queue counts -- a Save that never landed loses exactly as much as an
 // arrangement that never landed, and only the arrangement used to be asked
 // about.
-addEventListener('beforeunload', (e) => {
+addEventListener("beforeunload", (e) => {
     if (pendingOrder) {
         blockUnload(e);
         return;
@@ -375,14 +394,21 @@ addEventListener('beforeunload', (e) => {
     if (selDirty() || orderDirty())
         blockUnload(e);
 });
-function blockUnload(e) { e.preventDefault(); e.returnValue = ''; }
+function blockUnload(e) {
+    e.preventDefault();
+    e.returnValue = "";
+}
 // Selection persists only when Save is pressed. That is the contract, and a
 // retry must not quietly widen it: a refused Save keeps the snapshot it was
 // GIVEN and retries exactly that, so ticks made afterwards stay unsaved until
 // the owner presses Save again -- the same as if the failure had never
 // happened. What did change is that the refusal is no longer forgotten.
 async function flushSel(submitted) {
-    if (selFlight || selStuck || Date.now() < selNextAt || pendingSel === null || submitted !== pendingSel)
+    if (selFlight ||
+        selStuck ||
+        Date.now() < selNextAt ||
+        pendingSel === null ||
+        submitted !== pendingSel)
         return false;
     const rev = selRev;
     const checkpoint = pendingSaveSnapshot;
@@ -391,21 +417,21 @@ async function flushSel(submitted) {
     // Nothing is re-read from ITEMS here: a retry is the same explicitly saved
     // scope, selection and pack intent, even after newer unsaved edits.
     try {
-        r = await apiPost('/api/save', submitted);
+        r = await apiPost("/api/save", submitted);
     }
     catch {
-        return failSel('The panel did not provide a valid save acknowledgement.', 0, submitted);
+        return failSel("The panel did not provide a valid save acknowledgement.", 0, submitted);
     }
     const j = r.json;
     if (!r.ok) {
-        const detail = typeof j.error === 'string' && j.error ? j.error : String(r.status);
-        return failSel('The panel refused the save (' + detail + ').', r.status, submitted);
+        const detail = typeof j.error === "string" && j.error ? j.error : String(r.status);
+        return failSel("The panel refused the save (" + detail + ").", r.status, submitted);
     }
     selFlight = 0;
     selBackoff = 0;
     selStuck = false;
     ackedSel = selectionSig(submitted);
-    logUI('save_succeeded', { revision: rev, count: submitted.excluded.length });
+    logUI("save_succeeded", { revision: rev, count: submitted.excluded.length });
     if (checkpoint)
         savedSnapshot = checkpoint;
     markSelDirty();
@@ -415,14 +441,16 @@ async function flushSel(submitted) {
     }
     pendingSel = null;
     clearAlertIfClean();
-    const scope = HIDDEN ? ' in the catalog' : '';
-    toast(selDirty() ? 'Saved the submitted version; newer changes are unsaved.'
-        : orderDirty() ? 'Saved selection; the arrangement is still unsaved.'
+    const scope = HIDDEN ? " in the catalog" : "";
+    toast(selDirty()
+        ? "Saved the submitted version; newer changes are unsaved."
+        : orderDirty()
+            ? "Saved selection; the arrangement is still unsaved."
             : `Saved ✓  ${String(j.included)} included · ${String(j.excluded)} excluded${scope}`);
     return true;
 }
 function failSel(why, status, submitted) {
-    logUI('save_failed', { status, revision: selFlight });
+    logUI("save_failed", { status, revision: selFlight });
     selFlight = 0;
     // Not a toast: a failed save you did not see is how an afternoon of work
     // goes missing. The banner stays up until the save actually lands, and the
@@ -458,8 +486,10 @@ function kickSel(ms) {
     if (pendingSel === null || selFlight || selStuck)
         return;
     selNextAt = Date.now() + ms;
-    selWait = setTimeout(() => { if (pendingSel !== null)
-        void flushSel(pendingSel); }, ms);
+    selWait = setTimeout(() => {
+        if (pendingSel !== null)
+            void flushSel(pendingSel);
+    }, ms);
 }
 function queueSelection(checkpoint) {
     pendingSel = selectionBody();
@@ -467,7 +497,7 @@ function queueSelection(checkpoint) {
     // checkpoint as well so Reset always describes the acknowledged Save.
     pendingSaveSnapshot = JSON.parse(JSON.stringify(checkpoint));
     selRev++;
-    logUI('save_requested', { revision: selRev, count: pendingSel.excluded.length });
+    logUI("save_requested", { revision: selRev, count: pendingSel.excluded.length });
     selStuck = selectionSig(pendingSel) === refusedSel;
     if (!selStuck) {
         selBackoff = 0;
@@ -475,7 +505,7 @@ function queueSelection(checkpoint) {
     }
     void flushSel(pendingSel);
 }
-requireEl('save').onclick = () => {
+requireEl("save").onclick = () => {
     // Preserve the import's review step, then replace any older queued order.
     const latest = pendingOrder === null ? ackedOrder : orderSig(pendingOrder);
     if (orderSig(currentOrder()) !== latest)

@@ -2,12 +2,12 @@
 // Save queues live in panel-save.js, drag in panel-drag.js, history in panel-holding.js.
 // Loaded after
 // panel-grid.js, which owns ITEMS, the row model and the mounted cards.
-'use strict';
+"use strict";
 let lastClickKey = null;
 let onPickChanged = null;
 function setAll(fn) {
     remember();
-    setIncludedMany(ITEMS.filter(it => !it.isLogo).map(it => [it, fn(it)]));
+    setIncludedMany(ITEMS.filter((it) => !it.isLogo).map((it) => [it, fn(it)]));
     // relayout() too, not just the counter: unticking moves the pack splits.
     relayout();
     updateCount();
@@ -28,9 +28,9 @@ function markPicked(key, on) {
         picked.delete(key);
     const node = cards.get(key); // unmounted cards pick up the class on mount
     if (node) {
-        node.classList.toggle('picked', on);
+        node.classList.toggle("picked", on);
         if (selMode)
-            node.setAttribute('aria-pressed', String(on));
+            node.setAttribute("aria-pressed", String(on));
     }
     onPickChanged?.(key, on);
 }
@@ -53,38 +53,40 @@ function invertPicked() {
             markPicked(it.key, !picked.has(it.key));
     paintSelLabel();
 }
-const zoomInput = requireEl('zoomReset');
+const zoomInput = requireEl("zoomReset");
 function applyZoomInput() {
-    const n = Number(zoomInput.value.replace(/%$/, '').trim());
+    const n = Number(zoomInput.value.replace(/%$/, "").trim());
     if (Number.isFinite(n) && n > 0)
         setZoom(n / 100);
     paintZoom();
     zoomInput.blur();
 }
-zoomInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
+zoomInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
         e.preventDefault();
         applyZoomInput();
     }
-    else if (e.key === 'Escape') {
+    else if (e.key === "Escape") {
         e.preventDefault();
         paintZoom();
         zoomInput.blur();
     }
 });
-zoomInput.addEventListener('blur', applyZoomInput);
-zoomInput.addEventListener('focus', () => zoomInput.select());
-zoomInput.addEventListener('dblclick', () => setZoom(1));
+zoomInput.addEventListener("blur", applyZoomInput);
+zoomInput.addEventListener("focus", () => zoomInput.select());
+zoomInput.addEventListener("dblclick", () => setZoom(1));
 function paintSelLabel() {
-    requireEl('selLabel').textContent =
-        !selMode ? 'Selection: Off' : picked.size ? 'Selection: ' + picked.size + ' picked'
-            : 'Selection: On';
+    requireEl("selLabel").textContent = !selMode
+        ? "Selection: Off"
+        : picked.size
+            ? "Selection: " + picked.size + " picked"
+            : "Selection: On";
 }
-requireEl('selmode').addEventListener('click', () => {
+requireEl("selmode").addEventListener("click", () => {
     remember();
     selMode = !selMode;
-    document.body.classList.toggle('selmode', selMode);
-    requireEl('selmode').setAttribute('aria-pressed', selMode ? 'true' : 'false');
+    document.body.classList.toggle("selmode", selMode);
+    requireEl("selmode").setAttribute("aria-pressed", selMode ? "true" : "false");
     // Leaving the mode drops the picks: a hidden selection that still moves cards
     // on the next drag is the worst version of this feature.
     if (!selMode)
@@ -101,17 +103,17 @@ let paintTo = null;
 let strokeBase = null; // what was picked BEFORE this stroke
 let strokeSpan = []; // indices this stroke is currently claiming
 let lastPick = null; // a key survives reorders, unlike a remembered index
-grid.addEventListener('pointerdown', (e) => {
+grid.addEventListener("pointerdown", (e) => {
     if (!selMode || !(e.target instanceof Element))
         return;
-    const box = e.target.closest('.pick');
+    const box = e.target.closest(".pick");
     if (!box)
         return;
-    const card = box.closest('.card');
+    const card = box.closest(".card");
     const key = card?.dataset.key;
     if (!key)
         return;
-    const i = ITEMS.findIndex(x => x.key === key);
+    const i = ITEMS.findIndex((x) => x.key === key);
     if (i < 0 || ITEMS[i].isLogo || !ITEMS[i].included)
         return;
     e.preventDefault();
@@ -120,7 +122,7 @@ grid.addEventListener('pointerdown', (e) => {
         return;
     }
     remember();
-    const anchor = ITEMS.findIndex(x => x.key === lastPick && x.included);
+    const anchor = ITEMS.findIndex((x) => x.key === lastPick && x.included);
     paintFrom = e.shiftKey && anchor >= 0 ? anchor : i;
     if (!e.shiftKey || anchor < 0)
         lastPick = ITEMS[i].key;
@@ -135,15 +137,15 @@ grid.addEventListener('pointerdown', (e) => {
     }
     catch { }
 });
-grid.addEventListener('pointermove', (e) => {
+grid.addEventListener("pointermove", (e) => {
     if (paintFrom === null || filtersActive())
         return;
     const under = document.elementFromPoint(e.clientX, e.clientY);
-    const card = under?.closest('.card');
+    const card = under?.closest(".card");
     const key = card?.dataset.key;
     if (!key)
         return;
-    const j = ITEMS.findIndex(x => x.key === key);
+    const j = ITEMS.findIndex((x) => x.key === key);
     if (j < 0)
         return;
     applyStroke(j);
@@ -159,7 +161,8 @@ function applyStroke(j) {
     }
     const now = new Set(span);
     const was = new Set(strokeSpan);
-    for (const k of strokeSpan) { // released by dragging back
+    for (const k of strokeSpan) {
+        // released by dragging back
         if (!now.has(k))
             markPicked(ITEMS[k].key, strokeBase.has(ITEMS[k].key));
     }
@@ -171,8 +174,10 @@ function applyStroke(j) {
     strokeSpan = span;
     paintSelLabel();
 }
-for (const ev of ['pointerup', 'pointercancel']) {
-    window.addEventListener(ev, () => { paintFrom = null; });
+for (const ev of ["pointerup", "pointercancel"]) {
+    window.addEventListener(ev, () => {
+        paintFrom = null;
+    });
 }
 /** Toggle one card, with Shift taking the range from the last pick.
  *
@@ -183,7 +188,7 @@ for (const ev of ['pointerup', 'pointercancel']) {
  *  not ship are skipped, so the two ways of selecting cannot disagree. */
 function pickCardAt(i, shift) {
     remember();
-    const anchor = ITEMS.findIndex(x => x.key === lastPick && x.included);
+    const anchor = ITEMS.findIndex((x) => x.key === lastPick && x.included);
     const on = !picked.has(ITEMS[i].key);
     const [a, b] = shift && anchor >= 0 ? [Math.min(anchor, i), Math.max(anchor, i)] : [i, i];
     for (let k = a; k <= b; k++) {
@@ -194,29 +199,29 @@ function pickCardAt(i, shift) {
         lastPick = ITEMS[i].key;
     paintSelLabel();
 }
-grid.addEventListener('click', (e) => {
+grid.addEventListener("click", (e) => {
     if (!(e.target instanceof Element))
         return;
     // Copying must not also toggle the card: the label sits inside it, so this
     // has to run first and stop there.
-    const cp = e.target.closest('.copyable');
+    const cp = e.target.closest(".copyable");
     if (cp) {
         e.stopPropagation();
-        void copyText(cp.dataset.copy ?? '');
+        void copyText(cp.dataset.copy ?? "");
         return;
     }
-    const card = e.target.closest('.card');
+    const card = e.target.closest(".card");
     if (!card)
         return;
     // The pick box already toggled on pointerdown.
-    if (selMode && e.target.closest('.pick'))
+    if (selMode && e.target.closest(".pick"))
         return;
     const key = card.dataset.key;
     if (key)
         toggleGridCard(key, e.shiftKey);
 });
 function toggleGridCard(key, shift) {
-    const i = ITEMS.findIndex(x => x.key === key);
+    const i = ITEMS.findIndex((x) => x.key === key);
     if (i < 0 || ITEMS[i].isLogo)
         return;
     // A filtered range would include items the operator cannot see.
@@ -226,7 +231,7 @@ function toggleGridCard(key, shift) {
         return;
     }
     remember();
-    const anchor = range && lastClickKey !== null ? ITEMS.findIndex(x => x.key === lastClickKey) : -1;
+    const anchor = range && lastClickKey !== null ? ITEMS.findIndex((x) => x.key === lastClickKey) : -1;
     if (anchor >= 0) {
         const [a, b] = [Math.min(anchor, i), Math.max(anchor, i)];
         const val = !ITEMS[i].included;
@@ -249,41 +254,48 @@ function toggleGridCard(key, shift) {
 // "Top" stopped one header short and hid the Pack 1 marker; the same alignment
 // rule cut the bottom short. The document ends where the last row does -- the
 // bottom spacer sees to that -- and the header floats above it.
-requireEl('top').onclick = () => window.scrollTo({ top: 0 });
-requireEl('bot').onclick = () => window.scrollTo({ top: document.documentElement.scrollHeight });
-requireEl('all').onclick = () => selMode ? pickAll() : setAll(() => true);
-requireEl('none').onclick = () => { if (selMode) {
-    remember();
-    clearPicked();
-}
-else
-    setAll(() => false); };
-requireEl('inv').onclick = () => selMode ? invertPicked() : setAll(x => !x.included);
-requireEl('anim').onclick = () => {
+requireEl("top").onclick = () => window.scrollTo({ top: 0 });
+requireEl("bot").onclick = () => window.scrollTo({ top: document.documentElement.scrollHeight });
+requireEl("all").onclick = () => (selMode ? pickAll() : setAll(() => true));
+requireEl("none").onclick = () => {
+    if (selMode) {
+        remember();
+        clearPicked();
+    }
+    else
+        setAll(() => false);
+};
+requireEl("inv").onclick = () => (selMode ? invertPicked() : setAll((x) => !x.included));
+requireEl("anim").onclick = () => {
     remember();
     ANIM_ON = !ANIM_ON;
-    prefs.set('animOn', ANIM_ON ? '1' : '0');
+    prefs.set("animOn", ANIM_ON ? "1" : "0");
     applyAnim();
 };
 // Preview backdrop switcher: makes black / hollow / faint emoji visible.
-const BGS = ['checker', 'light', 'dark', 'gray'];
-const BGLABEL = { checker: 'Checker', light: 'Light', dark: 'Dark', gray: 'Gray' };
+const BGS = ["checker", "light", "dark", "gray"];
+const BGLABEL = {
+    checker: "Checker",
+    light: "Light",
+    dark: "Dark",
+    gray: "Gray",
+};
 function isBackdrop(value) {
-    return value === 'checker' || value === 'light' || value === 'dark' || value === 'gray';
+    return value === "checker" || value === "light" || value === "dark" || value === "gray";
 }
 function applyBg(b) {
     // A stored value can be anything -- an older build's name, or a profile that
     // hands back a string nobody here wrote. Unknown means the default, not a
     // backdrop class that matches no rule and a label reading "undefined".
-    const backdrop = isBackdrop(b) ? b : 'checker';
-    BGS.forEach(x => document.body.classList.remove('bg-' + x));
-    document.body.classList.add('bg-' + backdrop);
-    requireEl('bg').textContent = 'Backdrop: ' + BGLABEL[backdrop];
-    prefs.set('emojiBg', backdrop);
+    const backdrop = isBackdrop(b) ? b : "checker";
+    BGS.forEach((x) => document.body.classList.remove("bg-" + x));
+    document.body.classList.add("bg-" + backdrop);
+    requireEl("bg").textContent = "Backdrop: " + BGLABEL[backdrop];
+    prefs.set("emojiBg", backdrop);
 }
-requireEl('bg').onclick = () => {
+requireEl("bg").onclick = () => {
     remember();
-    const cur = BGS.find(x => document.body.classList.contains('bg-' + x)) ?? 'checker';
+    const cur = BGS.find((x) => document.body.classList.contains("bg-" + x)) ?? "checker";
     applyBg(BGS[(BGS.indexOf(cur) + 1) % BGS.length]);
 };
 async function copyText(text) {
@@ -296,21 +308,23 @@ async function copyText(text) {
     if (navigator.clipboard && window.isSecureContext) {
         try {
             await navigator.clipboard.writeText(text);
-            toast('Copied ' + text);
+            toast("Copied " + text);
             return;
         }
-        catch { /* fall through */ }
+        catch {
+            /* fall through */
+        }
     }
     let ok = false;
     try {
-        const ta = document.createElement('textarea');
+        const ta = document.createElement("textarea");
         ta.value = text;
-        ta.setAttribute('readonly', '');
-        ta.style.cssText = 'position:fixed;top:-1000px';
+        ta.setAttribute("readonly", "");
+        ta.style.cssText = "position:fixed;top:-1000px";
         document.body.appendChild(ta);
         ta.select();
         ta.setSelectionRange(0, text.length);
-        ok = document.execCommand('copy');
+        ok = document.execCommand("copy");
         ta.remove();
     }
     catch {
@@ -318,19 +332,19 @@ async function copyText(text) {
     }
     // Never claim a copy that did not happen: the user would paste whatever was
     // on the clipboard before and not know why it was wrong.
-    toast(ok ? 'Copied ' + text : 'Could not copy — select and copy manually');
+    toast(ok ? "Copied " + text : "Could not copy — select and copy manually");
 }
 let toastTimer;
 function toast(msg) {
-    const t = requireEl('toast');
+    const t = requireEl("toast");
     t.textContent = msg;
     if (toastTimer !== undefined)
         clearTimeout(toastTimer);
-    t.classList.add('show');
-    toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+    t.classList.add("show");
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
 }
 function bootPanel() {
-    applyBg(prefs.get('emojiBg', 'checker'));
+    applyBg(prefs.get("emojiBg", "checker"));
     loadZoom();
     measure();
     relayout();

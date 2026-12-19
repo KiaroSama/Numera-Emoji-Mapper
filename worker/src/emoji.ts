@@ -25,35 +25,35 @@ import type { TgMessage, TgMessageEntity } from "./types";
 const CUSTOM_EMOJI_ID = /^\d{1,25}$/;
 
 /** Entity lists that can carry custom_emoji, including quoted excerpts. */
-function entityLists(message: TgMessage): (TgMessageEntity[] | undefined)[] {
-  // `quote` and `external_reply` are not in the typed surface this Worker
-  // declares, because nothing else needs them -- read them structurally.
-  const raw = message as unknown as {
-    quote?: { entities?: TgMessageEntity[] };
-    external_reply?: { quote?: { entities?: TgMessageEntity[] } };
-  };
-  return [
-    message.entities,
-    message.caption_entities,
-    raw.quote?.entities,
-    raw.external_reply?.quote?.entities,
-  ];
+function entityLists(message: TgMessage): Array<Array<TgMessageEntity> | undefined> {
+    return [
+        message.entities,
+        message.caption_entities,
+        message.quote?.entities,
+        message.external_reply?.quote?.entities,
+    ];
 }
 
-export function extractCustomEmojiIds(message: TgMessage): string[] {
-  const ids: string[] = [];
-  const seen = new Set<string>();
-  for (const list of entityLists(message)) {
-    for (const ent of list ?? []) {
-      if (ent.type !== "custom_emoji") continue;
-      const cid = String(ent.custom_emoji_id ?? "");
-      if (!CUSTOM_EMOJI_ID.test(cid)) continue;   // not an id; drop, do not render
-      if (seen.has(cid)) continue;
-      seen.add(cid);
-      ids.push(cid);
+export function extractCustomEmojiIds(message: TgMessage): Array<string> {
+    const ids: Array<string> = [];
+    const seen = new Set<string>();
+    for (const list of entityLists(message)) {
+        for (const ent of list ?? []) {
+            if (ent.type !== "custom_emoji") {
+                continue;
+            }
+            const cid = String(ent.custom_emoji_id ?? "");
+            if (!CUSTOM_EMOJI_ID.test(cid)) {
+                continue;
+            } // not an id; drop, do not render
+            if (seen.has(cid)) {
+                continue;
+            }
+            seen.add(cid);
+            ids.push(cid);
+        }
     }
-  }
-  return ids;
+    return ids;
 }
 
 /**
@@ -70,16 +70,18 @@ export function extractCustomEmojiIds(message: TgMessage): string[] {
 const ID_LIST = /^\d{15,25}(?:[\s,;]+\d{15,25})*$/;
 const ID_SEP = /[\s,;]+/;
 
-export function parseIdList(text: string): string[] {
-  const body = (text ?? "").trim();
-  if (!ID_LIST.test(body)) return [];
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const part of body.split(ID_SEP)) {
-    if (part && !seen.has(part)) {
-      seen.add(part);
-      out.push(part);
+export function parseIdList(text: string): Array<string> {
+    const body = (text ?? "").trim();
+    if (!ID_LIST.test(body)) {
+        return [];
     }
-  }
-  return out;
+    const out: Array<string> = [];
+    const seen = new Set<string>();
+    for (const part of body.split(ID_SEP)) {
+        if (part && !seen.has(part)) {
+            seen.add(part);
+            out.push(part);
+        }
+    }
+    return out;
 }

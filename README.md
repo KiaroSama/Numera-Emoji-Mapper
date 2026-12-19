@@ -17,7 +17,7 @@
 [![Signed with pinned RSA-3072 publisher key and Windows Authenticode](https://img.shields.io/badge/signing-RSA--3072%20%7C%20Authenticode-7c3aed)](docs/SIGNING.md)
 [![Complete operator guide in docs/GUIDE.md](https://img.shields.io/badge/docs-GUIDE-0284c7)](docs/GUIDE.md)
 [![Live GitHub repository size](https://img.shields.io/github/repo-size/KiaroSama/Numera-Emoji-Mapper?style=flat-square&color=ca8a04)](https://github.com/KiaroSama/Numera-Emoji-Mapper)
-[![Native Rust media codecs with embedded logo verification](https://img.shields.io/badge/media-native%20codecs-15803d)](runtime/vendor/rlottie/NUMERA-SOURCE.md)
+[![Native Rust media codecs with embedded logo verification](https://img.shields.io/badge/media-native%20codecs-15803d)](docs/native-backend.md)
 [![FFmpeg and FFprobe for video custom emoji](https://img.shields.io/badge/video-FFmpeg-b45309)](#requirements)
 [![SQLite local catalog with WAL backup](https://img.shields.io/badge/catalog-SQLite-334155)](docs/guide-data-media.md)
 [![Cloudflare Worker announcement service in TypeScript](https://img.shields.io/badge/worker-Cloudflare%20TypeScript-c2410c)](worker/README.md)
@@ -142,7 +142,7 @@ Telegram. Runtime temp/cache files stay in `logs/tmp/` and `.cache/` beside the
 application.
 
 Each archive includes the project [LICENSE](LICENSE) and the
-bundled renderer's original license and provenance files under `licenses/rlottie/`.
+bundled `tlottie` renderer's MIT license under `licenses/tlottie/LICENSE`.
 These files are covered by the package's SHA256 inventory.
 
 An optional `install-prebuilt --destination /absolute/path/to/new-directory`
@@ -479,7 +479,7 @@ Then build/rebuild with the coin bot:
 ```text
 runtime/src/                 Rust CLI, panel server, catalog, media and process ownership
 runtime/tests/               Rust unit/integration/fault/process/package acceptance
-runtime/vendor/rlottie/      Pinned third-party renderer and original licenses
+runtime/licenses/tlottie/   MIT license for the pure-Rust tlottie renderer
 assets/                     Browser panel, gallery and public application images
 assets/tests/               Playwright browser and served-source contracts
 worker/src/                 Cloudflare Worker (TypeScript)

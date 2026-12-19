@@ -50,17 +50,46 @@ fn lottie_previews_match_pinned_source_and_preserve_existing_outputs() {
         let request = serde_json::json!({"operation":"preview","source":source,
             "output":output,"format":"animated","key":"source-fixture",
             "size":case["size"],"fps":case["fps"],"still":case["still"]});
-        assert_eq!(
-            _native::codec_worker::execute_typed_at(None, &request).unwrap(),
-            serde_json::json!({"bytes":case["expected"]["bytes"]})
-        );
+        let response = _native::codec_worker::execute_typed_at(None, &request).unwrap();
         let bytes = std::fs::read(&output).unwrap();
+        assert!(!bytes.is_empty());
+        assert_eq!(response, serde_json::json!({"bytes": bytes.len()}));
+        assert_eq!(&bytes[..4], b"RIFF");
+        assert_eq!(&bytes[8..12], b"WEBP");
         assert_eq!(
-            hash(&bytes),
-            case["expected"]["webp_sha256"],
+            u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize + 8,
+            bytes.len()
+        );
+        let decoded = _native::native_raster::decode_animation(
+            &bytes,
+            _native::native_raster::DecodeLimits::default(),
+        )
+        .unwrap();
+        let expected_frames = case["expected"]["frames"].as_array().unwrap();
+        assert_eq!(
+            decoded.frames.len(),
+            expected_frames.len(),
             "{}",
             case["name"]
         );
+        for (frame, expected) in decoded.frames.iter().zip(expected_frames) {
+            assert_eq!(frame.rgba.dimensions(), (52, 52));
+            assert_eq!(
+                frame.duration_ms,
+                expected["duration"].as_u64().unwrap() as u32,
+                "{}",
+                case["name"]
+            );
+            assert!(_native::native_raster::alpha_bounds(&frame.rgba).is_some());
+            assert!(
+                frame
+                    .rgba
+                    .pixels()
+                    .any(|p| p[3] == 255 && p[0] >= 220 && p[1] <= 40 && p[2] <= 40),
+                "{} must contain opaque red circle pixels",
+                case["name"]
+            );
+        }
         assert!(_native::codec_worker::execute(&request).is_err());
         assert_eq!(std::fs::read(&output).unwrap(), bytes);
         std::fs::remove_file(&output).unwrap();

@@ -1,4 +1,4 @@
-//! Native rlottie sampling and WebP previews with historical frame positions and timing.
+//! Pure-Rust tlottie sampling and WebP previews with historical frame positions and timing.
 use crate::{codec_error::CodecError, native_lottie::Animation, native_raster as raster};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -132,14 +132,12 @@ mod tests {
         ))
         .unwrap();
         for case in fixture["cases"].as_array().unwrap() {
-            let bytes = encoded(
-                &root().join(case["input"].as_str().unwrap()),
-                52,
-                15,
-                case["still"].as_bool().unwrap(),
-                60,
-            )
-            .unwrap();
+            let name = case["name"].as_str().unwrap();
+            let source = root().join(case["input"].as_str().unwrap());
+            let still = case["still"].as_bool().unwrap();
+            let bytes = encoded(&source, 52, 15, still, 60).unwrap();
+            let repeated = encoded(&source, 52, 15, still, 60).unwrap();
+            assert_eq!(bytes, repeated, "{name} encoding must be deterministic");
             let expected = &case["expected"];
             assert_eq!(&bytes[..4], b"RIFF");
             assert_eq!(&bytes[8..12], b"WEBP");
@@ -150,25 +148,43 @@ mod tests {
             let decoded =
                 raster::decode_animation(&bytes, raster::DecodeLimits::default()).unwrap();
             let expected_frames = expected["frames"].as_array().unwrap();
-            assert_eq!(
-                decoded.frames.len(),
-                expected_frames.len(),
-                "{}",
-                case["name"]
-            );
-            for (frame, expected) in decoded.frames.iter().zip(expected_frames) {
+            assert_eq!(decoded.frames.len(), expected_frames.len(), "{name}");
+            let radius = 102.5 * 52. / 512.;
+            let expected_area = std::f64::consts::PI * radius * radius;
+            let count = decoded.frames.len();
+            for (index, (frame, expected)) in decoded.frames.iter().zip(expected_frames).enumerate()
+            {
                 assert_eq!(frame.rgba.dimensions(), (52, 52));
-                assert_eq!(
-                    raster::digest_hex(frame.rgba.as_raw()),
-                    expected["rgba_sha256"],
-                    "{}",
-                    case["name"]
-                );
                 assert_eq!(
                     frame.duration_ms,
                     expected["duration"].as_u64().unwrap() as u32,
-                    "{}",
-                    case["name"]
+                    "{name}"
+                );
+                let center_x = if name == "moving" {
+                    let source_frame = (60. * index as f64 / count as f64).round();
+                    (128. + 256. * source_frame / 60.) * 52. / 512.
+                } else {
+                    256. * 52. / 512.
+                };
+                let center_y = 256. * 52. / 512.;
+                let mut alpha_area = 0.;
+                for (x, y, pixel) in frame.rgba.enumerate_pixels() {
+                    let distance =
+                        (f64::from(x) + 0.5 - center_x).hypot(f64::from(y) + 0.5 - center_y);
+                    alpha_area += f64::from(pixel[3]) / 255.;
+                    if distance < radius - 1.5 {
+                        assert_eq!(pixel[3], 255, "{name} frame {index} interior ({x},{y})");
+                        assert!(
+                            pixel[0] >= 220 && pixel[1] <= 40 && pixel[2] <= 40,
+                            "{name} frame {index} interior color ({x},{y}): {pixel:?}"
+                        );
+                    } else if distance > radius + 1.5 {
+                        assert_eq!(pixel[3], 0, "{name} frame {index} exterior ({x},{y})");
+                    }
+                }
+                assert!(
+                    (alpha_area - expected_area).abs() <= expected_area * 0.03,
+                    "{name} frame {index} area {alpha_area} expected {expected_area}"
                 );
             }
         }

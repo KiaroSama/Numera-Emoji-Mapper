@@ -3,7 +3,7 @@
 The production media worker executes Rust and bundled native libraries, with no
 CPython, PyO3 or Python subprocess. Raster operations live in
 `runtime/src/native_raster.rs`; SVG uses resvg; Lottie uses the native canonical
-JSON implementation and rlottie renderer. Video uses bounded FFmpeg/FFprobe
+JSON implementation and pure-Rust `tlottie` renderer. Video uses bounded FFmpeg/FFprobe
 children. Independent frozen historical media and source receipts remain test oracles;
 no interpreter or compatibility harness runs during acceptance.
 

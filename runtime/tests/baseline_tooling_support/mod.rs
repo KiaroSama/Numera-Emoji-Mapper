@@ -191,7 +191,12 @@ pub fn machine() -> BTreeMap<String, String> {
         ("PATH".into(), String::new()),
         ("NUMERA_EMOJI_MAPPER_NO_DOTENV".into(), "1".into()),
     ]);
-    for key in ["SystemRoot", "WINDIR", "LD_LIBRARY_PATH"] {
+    for key in [
+        "SystemRoot",
+        "WINDIR",
+        "LD_LIBRARY_PATH",
+        "LLVM_PROFILE_FILE",
+    ] {
         if let Ok(value) = std::env::var(key) {
             env.insert(key.into(), value);
         }

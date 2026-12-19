@@ -20,44 +20,10 @@ pub(super) static NEXT: AtomicU64 = AtomicU64::new(0);
 
 // Embed redistribution notices so even an installed binary can package itself
 // without a Cargo registry, vendor checkout, or access to the build machine.
-pub(super) const BUNDLED_NOTICES: &[(&str, &[u8])] = &[
-    (
-        "licenses/rlottie/NUMERA-SOURCE.md",
-        include_bytes!("../../vendor/rlottie/NUMERA-SOURCE.md"),
-    ),
-    (
-        "licenses/rlottie/COPYING",
-        include_bytes!("../../vendor/rlottie/COPYING"),
-    ),
-    (
-        "licenses/rlottie/licenses/COPYING.FTL",
-        include_bytes!("../../vendor/rlottie/licenses/COPYING.FTL"),
-    ),
-    (
-        "licenses/rlottie/licenses/COPYING.MIT",
-        include_bytes!("../../vendor/rlottie/licenses/COPYING.MIT"),
-    ),
-    (
-        "licenses/rlottie/licenses/COPYING.MPL",
-        include_bytes!("../../vendor/rlottie/licenses/COPYING.MPL"),
-    ),
-    (
-        "licenses/rlottie/licenses/COPYING.PIX",
-        include_bytes!("../../vendor/rlottie/licenses/COPYING.PIX"),
-    ),
-    (
-        "licenses/rlottie/licenses/COPYING.RPD",
-        include_bytes!("../../vendor/rlottie/licenses/COPYING.RPD"),
-    ),
-    (
-        "licenses/rlottie/licenses/COPYING.SKIA",
-        include_bytes!("../../vendor/rlottie/licenses/COPYING.SKIA"),
-    ),
-    (
-        "licenses/rlottie/licenses/COPYING.STB",
-        include_bytes!("../../vendor/rlottie/licenses/COPYING.STB"),
-    ),
-];
+pub(super) const BUNDLED_NOTICES: &[(&str, &[u8])] = &[(
+    "licenses/tlottie/LICENSE",
+    include_bytes!("../../licenses/tlottie/LICENSE"),
+)];
 
 /// Public files needed by the installed panel, gallery and application branding.
 /// Contributor browser tooling is outside this distribution inventory.

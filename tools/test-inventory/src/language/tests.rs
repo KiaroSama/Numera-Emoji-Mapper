@@ -24,14 +24,14 @@ impl Tree {
             root,
             policy: Policy {
                 schema: 1,
-                vendor: Vendor {
+                vendor: Some(Vendor {
                     root: "runtime/vendor/rlottie".into(),
                     upstream: "https://github.com/laggykiller/rlottie".into(),
                     revision: "47b71a7e9072ac67b2e18c408d3668fed278fb93".into(),
                     provenance: "runtime/vendor/rlottie/NUMERA-SOURCE.md".into(),
                     notice: "runtime/vendor/rlottie/NUMERA-SOURCE.md".into(),
                     files: BTreeMap::new(),
-                },
+                }),
                 frozen_data: BTreeMap::new(),
                 launchers: BTreeMap::new(),
             },
@@ -55,7 +55,12 @@ impl Tree {
                 b"// approved third-party fixture\n".as_slice()
             };
             tree.put(&path, bytes);
-            tree.policy.vendor.files.insert(path, digest(bytes));
+            tree.policy
+                .vendor
+                .as_mut()
+                .unwrap()
+                .files
+                .insert(path, digest(bytes));
         }
         tree
     }
@@ -343,6 +348,18 @@ fn missing_native_license_or_real_redistribution_notice_is_rejected() {
         b"# no vendor notice\n",
     );
     assert!(tree.rule("vendor-notice"));
+}
+#[test]
+fn absent_vendor_policy_rejects_stray_vendored_cpp_source() {
+    let mut tree = Tree::new();
+    std::fs::remove_dir_all(tree.root.join("runtime/vendor")).unwrap();
+    tree.policy.vendor = None;
+    assert!(tree.run().findings.is_empty());
+    tree.put(
+        "runtime/vendor/rlottie/src/renderer.cpp",
+        b"// unapproved vendored source\n",
+    );
+    assert!(tree.rule("first-party-language"));
 }
 #[test]
 fn browser_and_worker_exceptions_do_not_allow_unrelated_first_party_javascript_or_typescript() {

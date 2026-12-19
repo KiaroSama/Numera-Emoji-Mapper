@@ -214,7 +214,7 @@ Front-end:
   becomes the only way to play a video, which is what those handlers are for.
 
 The panel ships no animation library: animated emoji are rasterised to WebP by
-the bundled native rlottie renderer on the server, so the page needs nothing from a CDN and works
+the bundled pure-Rust `tlottie` renderer on the server, so the page needs nothing from a CDN and works
 offline.
 
 ### The move plan (`<data-dir>/pack_plan.json`)

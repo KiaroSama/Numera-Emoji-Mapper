@@ -29,7 +29,8 @@ pub struct Vendor {
 #[serde(deny_unknown_fields)]
 pub struct Policy {
     pub schema: u32,
-    pub vendor: Vendor,
+    #[serde(default)]
+    pub vendor: Option<Vendor>,
     pub frozen_data: BTreeMap<String, String>,
     #[serde(default)]
     pub launchers: BTreeMap<String, String>,
@@ -114,9 +115,18 @@ pub fn git_candidates(root: &Path) -> Result<Vec<Candidate>, String> {
         .collect())
 }
 fn vendor_receipts(root: &Path, policy: &Policy, paths: &BTreeSet<&str>, report: &mut Report) {
-    let vendor = &policy.vendor;
-    if policy.schema != 1
-        || vendor.root != "runtime/vendor/rlottie"
+    if policy.schema != 1 {
+        report.reject(
+            "tools/test-inventory/language-policy.json",
+            "policy",
+            "unknown policy schema or unreviewed native vendor identity",
+        );
+        return;
+    }
+    let Some(vendor) = policy.vendor.as_ref() else {
+        return;
+    };
+    if vendor.root != "runtime/vendor/rlottie"
         || vendor.upstream != "https://github.com/laggykiller/rlottie"
         || vendor.revision != "47b71a7e9072ac67b2e18c408d3668fed278fb93"
     {
@@ -216,9 +226,10 @@ pub fn check(root: &Path, policy: &Policy, candidates: &[Candidate]) -> Report {
                 continue;
             }
         };
-        if path.starts_with(&(policy.vendor.root.clone() + "/")) {
-            if policy
-                .vendor
+        if let Some(vendor) = &policy.vendor
+            && path.starts_with(&(vendor.root.clone() + "/"))
+        {
+            if vendor
                 .files
                 .get(path)
                 .is_some_and(|expected| digest(&bytes) == *expected)
