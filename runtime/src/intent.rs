@@ -308,10 +308,10 @@ pub(crate) fn anchor_pack_logos(cards: Vec<Value>) -> Vec<Value> {
                 .get("included")
                 .and_then(Value::as_bool)
                 .unwrap_or(true);
-            if is_included || !packs_with_included.contains(&n) {
-                if let Some(logos) = numbered_logos.remove(&n) {
-                    out.extend(logos);
-                }
+            if (is_included || !packs_with_included.contains(&n))
+                && let Some(logos) = numbered_logos.remove(&n)
+            {
+                out.extend(logos);
             }
         }
         out.push(card);

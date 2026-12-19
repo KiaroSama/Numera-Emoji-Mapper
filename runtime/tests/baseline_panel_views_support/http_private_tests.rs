@@ -300,7 +300,7 @@ fn panel_order_keeps_numbered_pack_logos_anchored_to_their_packs() {
     let s = support::Server::new(4);
     let keys = s.data.keys.clone();
     {
-        let mut guard = s.panel.state.lock().unwrap();
+        let mut guard = s.panel.view.lock().unwrap();
         guard["view"] = json!([
             {"key": "__logo_pack_1__", "isLogo": true, "pack": 1, "included": true},
             {"key": keys[0], "pack": 1, "included": true},
@@ -310,9 +310,9 @@ fn panel_order_keeps_numbered_pack_logos_anchored_to_their_packs() {
             {"key": keys[3], "pack": 2, "included": true},
         ]);
     }
-    let result = s.post("/order", json!({"order": keys}));
+    let result = post(&s.client, &s.url("/api/order"), json!({"order": keys}));
     assert_eq!(result.0, 200);
-    let guard = s.panel.state.lock().unwrap();
+    let guard = s.panel.view.lock().unwrap();
     let order: Vec<&str> = guard["view"]
         .as_array()
         .unwrap()
