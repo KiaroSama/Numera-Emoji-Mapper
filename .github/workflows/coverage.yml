@@ -2,7 +2,6 @@ name: Coverage
 
 on:
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -28,11 +27,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Verify tested source revision
         run: test "$(git rev-parse HEAD)" = "$NUMERA_SOURCE_REVISION"
       - name: Select Rust compiler and LLVM tools
         run: rustup toolchain install && rustup component add llvm-tools-preview
+      - name: Retain the immutable migration provenance source
+        shell: bash
+        env:
+          NUMERA_MIGRATION_REFERENCE: a39a049c02f8dcc90d18fe8771869f82dd655221
+        run: |
+          if ! git cat-file -e "$NUMERA_MIGRATION_REFERENCE^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 https://github.com/KiaroSama/Numera-Emoji-Mapper.git "$NUMERA_MIGRATION_REFERENCE"
+          fi
+          git cat-file -e "$NUMERA_MIGRATION_REFERENCE^{commit}"
       - name: Cache Cargo dependency downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

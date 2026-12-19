@@ -49,12 +49,12 @@ pub(super) fn check_workflow_events() {
         ) {
             let text = std::fs::read_to_string(&path).unwrap();
             let name = path.file_name().and_then(|name| name.to_str());
-            let automatic = matches!(name, Some("ci.yml" | "release.yml"));
+            let automatic = matches!(name, Some("ci.yml" | "release.yml" | "coverage.yml"));
             // The inherited security scan also runs on a schedule. Build and
             // checkpoint workflows retain their existing, stricter event sets.
             let expected = match name {
                 Some("ci.yml") => REUSABLE_BUILD_EVENTS,
-                Some("release.yml") => BUILD_EVENTS,
+                Some("release.yml" | "coverage.yml") => BUILD_EVENTS,
                 Some("gitleaks.yml") => SECURITY_EVENTS,
                 _ => MANUAL_EVENTS,
             };

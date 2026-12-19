@@ -24,15 +24,15 @@
     },
     {
       "input": "assets/numera-emoji-mapper-logo-circle.png",
-      "input_sha256": "404a1cd2104c9c518f90cf058cf09a3bb9f32e7a89b47207e951f2c24c190488",
+      "input_sha256": "36db6ea23786e99f0593c52ec1cd03d14e1a98f6bfa474b108da18900d873eb6",
       "output": "numera-emoji-mapper-logo-circle.png",
-      "output_sha256": "eee25e01393f8b92bc216b84a6d729740202e4dde43eeb67197f0771bc18a006",
+      "output_sha256": "9208cadd601a1f05343817a451c47ee2ee191cd1979683777b49d3208449c8d4",
       "size": [
         100,
         100
       ],
       "mode": "RGBA",
-      "rgba_sha256": "1212f3efd81332d07cde30513a04f70872b672ed412faa8249a9e6cee1067f1f"
+      "rgba_sha256": "2d8b356ff6b67e849fdb2bce1b56b88be794e5d9dfab31d0a48d406f4172b39e"
     },
     {
       "input": "assets/numera-coin-emoji-mapper-logo.png",
