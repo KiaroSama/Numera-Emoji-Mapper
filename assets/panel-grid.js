@@ -169,6 +169,13 @@ function makeCard(it) {
         card.setAttribute('role', 'button');
         card.setAttribute('aria-label', it.label || it.emoji || it.key);
     }
+    else {
+        card.setAttribute('role', 'img');
+        card.setAttribute('aria-roledescription', 'pack logo');
+        card.setAttribute('aria-label', typeof it.pack === 'number' && it.pack > 0
+            ? `Pack ${it.pack} brand logo`
+            : 'Brand logo, always first');
+    }
     // One flex column, not three absolutely-positioned corners: a column cannot
     // overlap by construction. Number first, format under it, per owner request.
     const hdr = el('div', 'hdr');

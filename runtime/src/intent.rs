@@ -270,6 +270,58 @@ fn merge(
     Ok(plan)
 }
 
+pub(crate) fn anchor_pack_logos(cards: Vec<Value>) -> Vec<Value> {
+    let mut unassigned_logos = Vec::new();
+    let mut numbered_logos: BTreeMap<u64, Vec<Value>> = BTreeMap::new();
+    let mut non_logos = Vec::with_capacity(cards.len());
+    let mut packs_with_included = BTreeSet::new();
+    for card in cards {
+        if logo(&card) {
+            if let Some(n) = card.get("pack").and_then(Value::as_u64).filter(|n| *n > 0) {
+                numbered_logos.entry(n).or_default().push(card);
+            } else {
+                unassigned_logos.push(card);
+            }
+        } else {
+            if card
+                .get("included")
+                .and_then(Value::as_bool)
+                .unwrap_or(true)
+                && let Some(n) = card.get("pack").and_then(Value::as_u64).filter(|n| *n > 0)
+            {
+                packs_with_included.insert(n);
+            }
+            non_logos.push(card);
+        }
+    }
+    let mut out = Vec::with_capacity(
+        unassigned_logos.len()
+            + numbered_logos.values().map(Vec::len).sum::<usize>()
+            + non_logos.len(),
+    );
+    out.extend(unassigned_logos);
+    for card in non_logos {
+        if let Some(n) = card.get("pack").and_then(Value::as_u64).filter(|n| *n > 0)
+            && numbered_logos.contains_key(&n)
+        {
+            let is_included = card
+                .get("included")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            if is_included || !packs_with_included.contains(&n) {
+                if let Some(logos) = numbered_logos.remove(&n) {
+                    out.extend(logos);
+                }
+            }
+        }
+        out.push(card);
+    }
+    for logos in numbered_logos.into_values() {
+        out.extend(logos);
+    }
+    out
+}
+
 pub fn execute(request: Value) -> Result<Value> {
     object(&request)?;
     let operation = request
@@ -294,7 +346,7 @@ pub fn execute(request: Value) -> Result<Value> {
             }
             cards.push(card);
         }
-        return Ok(json!(cards));
+        return Ok(json!(anchor_pack_logos(cards)));
     }
     let wants = request_targets(&request)?;
     let capacity = request
@@ -310,5 +362,74 @@ pub fn execute(request: Value) -> Result<Value> {
         "build" => build(view, &wants, capacity, utc),
         "merge" => merge(&request, view, &wants, capacity, utc),
         _ => Err("unknown intent operation".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlay_reanchors_numbered_pack_logos_and_keeps_unassigned_first() {
+        let view = json!([
+            {"key": "__logo_brand__", "isLogo": true, "included": true},
+            {"key": "__logo_pack_1__", "isLogo": true, "pack": 1, "included": true},
+            {"key": "a1", "pack": 1, "included": true},
+            {"key": "__logo_pack_2__", "isLogo": true, "pack": 2, "included": true},
+            {"key": "b1", "pack": 2, "included": true},
+            {"key": "b2", "pack": 2, "included": true},
+            {"key": "__logo_pack_3__", "isLogo": true, "pack": 3, "included": true},
+            {"key": "c1", "pack": 3, "included": true},
+        ]);
+        let previous = json!({
+            "targets": [
+                ["b1", 1],
+                ["c1", 1],
+            ]
+        });
+        let result = execute(json!({
+            "operation": "overlay",
+            "view": view,
+            "previous": previous,
+        }))
+        .unwrap();
+        let keys: Vec<&str> = result
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["key"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            keys,
+            vec![
+                "__logo_brand__",
+                "__logo_pack_1__",
+                "a1",
+                "b1",
+                "c1",
+                "__logo_pack_2__",
+                "b2",
+                "__logo_pack_3__",
+            ]
+        );
+    }
+
+    #[test]
+    fn anchor_pack_logos_prefers_first_included_card_in_pack() {
+        let cards = vec![
+            json!({"key": "a1", "pack": 1, "included": true}),
+            json!({"key": "__logo_pack_2__", "isLogo": true, "pack": 2, "included": true}),
+            json!({"key": "b_held", "pack": 2, "included": false}),
+            json!({"key": "b_live", "pack": 2, "included": true}),
+        ];
+        let keys: Vec<&str> = anchor_pack_logos(cards)
+            .into_iter()
+            .map(|c| c["key"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+            .leak()
+            .iter()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(keys, vec!["a1", "b_held", "__logo_pack_2__", "b_live"]);
     }
 }

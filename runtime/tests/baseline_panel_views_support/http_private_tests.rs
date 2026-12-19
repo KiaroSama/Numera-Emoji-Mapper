@@ -294,3 +294,40 @@ fn panel_the_page_is_not_served_from_an_emptied_view() {
         assert!(body.contains(key), "grid served without its items");
     }
 }
+
+#[test]
+fn panel_order_keeps_numbered_pack_logos_anchored_to_their_packs() {
+    let s = support::Server::new(4);
+    let keys = s.data.keys.clone();
+    {
+        let mut guard = s.panel.state.lock().unwrap();
+        guard["view"] = json!([
+            {"key": "__logo_pack_1__", "isLogo": true, "pack": 1, "included": true},
+            {"key": keys[0], "pack": 1, "included": true},
+            {"key": keys[1], "pack": 1, "included": true},
+            {"key": "__logo_pack_2__", "isLogo": true, "pack": 2, "included": true},
+            {"key": keys[2], "pack": 2, "included": true},
+            {"key": keys[3], "pack": 2, "included": true},
+        ]);
+    }
+    let result = s.post("/order", json!({"order": keys}));
+    assert_eq!(result.0, 200);
+    let guard = s.panel.state.lock().unwrap();
+    let order: Vec<&str> = guard["view"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        order,
+        vec![
+            "__logo_pack_1__",
+            keys[0].as_str(),
+            keys[1].as_str(),
+            "__logo_pack_2__",
+            keys[2].as_str(),
+            keys[3].as_str(),
+        ]
+    );
+}

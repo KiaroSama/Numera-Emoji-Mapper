@@ -366,20 +366,20 @@ fn post(panel: &Panel, path: &str, payload: Value) -> Result<Response, String> {
             .enumerate()
             .map(|(i, k)| (k.as_str(), i))
             .collect::<std::collections::BTreeMap<_, _>>();
-        guard["view"]
-            .as_array_mut()
-            .ok_or("invalid view")?
-            .sort_by_key(|v| {
-                #[cfg(test)]
-                baseline_private_tests::during_order_sort(panel);
-                (
-                    v.get("isLogo") != Some(&Value::Bool(true)),
-                    positions
-                        .get(v["key"].as_str().unwrap_or(""))
-                        .copied()
-                        .unwrap_or(1 << 30),
-                )
-            });
+        let view = guard["view"].as_array_mut().ok_or("invalid view")?;
+        view.sort_by_key(|v| {
+            #[cfg(test)]
+            baseline_private_tests::during_order_sort(panel);
+            (
+                v.get("isLogo") != Some(&Value::Bool(true)),
+                positions
+                    .get(v["key"].as_str().unwrap_or(""))
+                    .copied()
+                    .unwrap_or(1 << 30),
+            )
+        });
+        let anchored = crate::intent::anchor_pack_logos(std::mem::take(view));
+        *view = anchored;
         return Ok(answer(200, json!({"ok":true,"count":keys.len()})));
     }
     Ok(answer(404, json!({})))

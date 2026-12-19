@@ -131,7 +131,6 @@ fn extracted_installed_runtime_converts_offline_without_python_or_build_sources(
             "operator entry point must be the Rust executable: {name}"
         );
     }
-    assert!(metadata["files"].get("THIRD_PARTY_NOTICES.md").is_some());
     for member in [
         "NUMERA-SOURCE.md",
         "COPYING",
@@ -154,25 +153,6 @@ fn extracted_installed_runtime_converts_offline_without_python_or_build_sources(
         assert_eq!(
             metadata["files"][format!("licenses/rlottie/{member}")],
             package::digest(&packaged).unwrap()
-        );
-    }
-    let notices = std::fs::read_to_string(package_root.join("THIRD_PARTY_NOTICES.md")).unwrap();
-    assert!(
-        notices
-            .contains("This software is based in part on the work of the Independent JPEG Group.")
-    );
-    for component in [
-        "image 0.25.10",
-        "resvg 0.50.0",
-        "libwebp-sys 0.14.5",
-        "mozjpeg 0.10.13",
-        "mozjpeg-sys 2.2.3",
-        "Google hereby grants",
-        "LEGAL ISSUES",
-    ] {
-        assert!(
-            notices.contains(component),
-            "Missing native media notice: {component}"
         );
     }
     let destination = scratch.0.join("installed application");

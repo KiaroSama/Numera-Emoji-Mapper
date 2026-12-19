@@ -56,3 +56,28 @@ test('a second toast gets its own full timeout', async ({ panel }) => {
   await page.clock.runFor(2300);
   await expect(page.locator('#toast')).not.toHaveClass('show');
 });
+
+test('landmarks, skip link, live regions, logo label, and responsive layout hold', async ({ panel }) => {
+  const page = await panel.open(synth(6, { logo: true, packs: [1, 1, 1, 2, 2, 2] }));
+  const skip = page.locator('a.skip-link');
+  await expect(skip).toHaveAttribute('href', '#main');
+  await expect(page.locator('main#main')).toBeVisible();
+  await expect(page.locator('#holding')).toHaveAttribute('role', 'region');
+  await expect(page.locator('#holding')).toHaveAttribute('aria-label', 'Holding tray');
+  await expect(page.locator('#filterCount')).toHaveAttribute('aria-live', 'polite');
+  await expect(page.locator('.card.logo').first()).toHaveAttribute('role', 'img');
+  await expect(page.locator('.card.logo').first()).toHaveAttribute('aria-label', /brand logo/i);
+
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, `horizontal overflow at width=${width}`).toBeLessThanOrEqual(1);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  const touchOk = await page.evaluate(() => {
+    const save = document.getElementById('save')?.getBoundingClientRect();
+    const unhold = document.getElementById('unholdAll')?.getBoundingClientRect();
+    return Boolean(save && save.height >= 44 && save.width >= 44 && unhold && unhold.height >= 44);
+  });
+  expect(touchOk).toBe(true);
+});

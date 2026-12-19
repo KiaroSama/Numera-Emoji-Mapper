@@ -19,5 +19,6 @@
 # Pinned third-party renderer; first-party production code is Rust.
 runtime/vendor/** linguist-vendored -whitespace
 
-# Generated upstream license quotations retain their original text verbatim.
-THIRD_PARTY_NOTICES.md -whitespace
+# Compiled browser bundles generated from strict TypeScript sources in assets/src/*.ts.
+assets/pack-gallery.js linguist-generated=true
+assets/panel-*.js linguist-generated=true

@@ -225,7 +225,7 @@ pub(super) fn worker(path: &str) -> bool {
         || path.starts_with("worker/migrations/") && path.ends_with(".sql")
 }
 pub(super) fn markdown(path: &str) -> bool {
-    path.ends_with(".md") || path == "runtime/licenses/notices.md.hbs"
+    path.ends_with(".md")
 }
 pub(super) fn license(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
@@ -249,8 +249,9 @@ pub(super) fn config(path: &str) -> bool {
             | "rust-toolchain.toml"
     ) || path.ends_with("/.gitignore")
         || path.ends_with("/Cargo.toml")
-        || path == "runtime/about.toml"
         || path == "worker/wrangler.toml"
+        || path == "worker/oxlint.config.ts"
+        || path == "worker/.oxlintrc.json"
         || path == "tests/runtime-tests.toml"
         || path.starts_with(".cargo/") && path.ends_with(".toml")
         || path.starts_with(".github/") && (path.ends_with(".yml") || path.ends_with(".yaml"))
@@ -312,7 +313,7 @@ pub(super) fn package_scripts(path: &str, value: &serde_json::Value) -> Result<(
             let permitted = if path.starts_with("assets/") {
                 ["playwright", "tsc", "cargo"].contains(&executable)
             } else {
-                ["tsc", "vitest", "wrangler", "cargo"].contains(&executable)
+                ["tsc", "vitest", "wrangler", "cargo", "oxlint"].contains(&executable)
             };
             if !permitted || command.chars().any(|c| ";&|`$\n\r".contains(c)) {
                 return Err("Node configuration may call ready browser/Worker tools, not embed a project shell/interpreter launcher".into());

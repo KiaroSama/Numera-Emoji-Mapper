@@ -248,6 +248,44 @@ function runPackAt(index: number, ignore?: ReadonlySet<string>): number | null {
   return null;
 }
 
+/** Keep unassigned logos first and anchor each numbered pack logo before its pack. */
+function anchorPackLogos(): void {
+  const unassigned: PanelItem[] = [];
+  const numbered = new Map<number, PanelItem[]>();
+  const nonLogos: PanelItem[] = [];
+  const packsWithIncluded = new Set<number>();
+  for (const it of ITEMS) {
+    if (it.isLogo) {
+      if (typeof it.pack === 'number' && it.pack > 0) {
+        const list = numbered.get(it.pack) ?? [];
+        list.push(it);
+        numbered.set(it.pack, list);
+      } else {
+        unassigned.push(it);
+      }
+    } else {
+      if (it.included && typeof it.pack === 'number' && it.pack > 0) {
+        packsWithIncluded.add(it.pack);
+      }
+      nonLogos.push(it);
+    }
+  }
+  const out: PanelItem[] = [...unassigned];
+  for (const it of nonLogos) {
+    if (typeof it.pack === 'number' && it.pack > 0 && numbered.has(it.pack)) {
+      if (it.included || !packsWithIncluded.has(it.pack)) {
+        const logos = numbered.get(it.pack);
+        if (logos) out.push(...logos);
+        numbered.delete(it.pack);
+      }
+    }
+    out.push(it);
+  }
+  const leftover = [...numbered.entries()].sort((a, b) => a[0] - b[0]);
+  for (const [, logos] of leftover) out.push(...logos);
+  ITEMS.splice(0, ITEMS.length, ...out);
+}
+
 /** Accept a grid or tray drop, re-stamping moved cards into the aimed pack. */
 function acceptDrop(): boolean {
   const keys = [...(holdDragKeys ?? carried)];
@@ -266,6 +304,7 @@ function acceptDrop(): boolean {
     }
     holdDragKeys = null;
   }
+  anchorPackLogos();
   relayout();
   updateCount();
   markSelDirty();

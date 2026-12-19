@@ -99,6 +99,7 @@ function applySnapshot(snap, persist = true) {
         if ('videoReal' in snap)
             setVideoReal(snap.videoReal);
         // Zoom must read rows for the restored inclusion/order, not a now-held anchor.
+        anchorPackLogos();
         relayout();
         setZoom(snap.zoom);
         applyBg(snap.bg);

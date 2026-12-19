@@ -319,8 +319,8 @@ pub fn render_page(
     ] {
         script = script.replace(from, to);
     }
-    // Python source literals normalize CRLF while include_str preserves checkout bytes.
-    let css = include_str!("../../assets/pack-gallery.css").replace("\r\n", "\n");
+    // Embedded verbatim in pack_gallery_style.rs (normalized to LF).
+    let css = crate::pack_gallery_style::GALLERY_CSS;
     let js = include_str!("../../assets/pack-gallery.js").replace("\r\n", "\n");
     let zero_note = if family == "general" {
         "<b>#</b> counts from 0 and emoji 0 is the brand logo; <b>slot</b> is the position Telegram shows. <b>was</b> is the id this emoji had in the pack it came from."

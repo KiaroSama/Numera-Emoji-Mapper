@@ -29,7 +29,7 @@ impl Tree {
                     upstream: "https://github.com/laggykiller/rlottie".into(),
                     revision: "47b71a7e9072ac67b2e18c408d3668fed278fb93".into(),
                     provenance: "runtime/vendor/rlottie/NUMERA-SOURCE.md".into(),
-                    notice: "THIRD_PARTY_NOTICES.md".into(),
+                    notice: "runtime/vendor/rlottie/NUMERA-SOURCE.md".into(),
                     files: BTreeMap::new(),
                 },
                 frozen_data: BTreeMap::new(),
@@ -57,10 +57,6 @@ impl Tree {
             tree.put(&path, bytes);
             tree.policy.vendor.files.insert(path, digest(bytes));
         }
-        tree.put(
-            "THIRD_PARTY_NOTICES.md",
-            b"# Notices\nrlottie 47b71a7e9072ac67b2e18c408d3668fed278fb93\n",
-        );
         tree
     }
     pub(super) fn put(&self, path: &str, bytes: &[u8]) {
@@ -138,10 +134,6 @@ fn real_candidate_tree_accepts_rust_browser_worker_and_declarative_data() {
         (
             "worker/package.json",
             "{\"scripts\":{\"test\":\"vitest run\"}}",
-        ),
-        (
-            "runtime/licenses/notices.md.hbs",
-            "# Notices\n{{#each crates}}\n{{package.name}}\n{{/each}}\n",
         ),
     ] {
         tree.put(file, text.as_bytes());
@@ -346,7 +338,10 @@ fn missing_native_license_or_real_redistribution_notice_is_rejected() {
     let tree = Tree::new();
     std::fs::remove_file(tree.root.join("runtime/vendor/rlottie/COPYING")).unwrap();
     assert!(tree.rule("vendor-receipt"));
-    tree.put("THIRD_PARTY_NOTICES.md", b"# no vendor notice\n");
+    tree.put(
+        "runtime/vendor/rlottie/NUMERA-SOURCE.md",
+        b"# no vendor notice\n",
+    );
     assert!(tree.rule("vendor-notice"));
 }
 #[test]

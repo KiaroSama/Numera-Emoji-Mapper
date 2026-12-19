@@ -81,6 +81,7 @@ function applySnapshot(snap: PanelSnapshot, persist = true): void {
     if ('animHover' in snap && ANIM_HOVER !== snap.animHover) setAnimHover(snap.animHover);
     if ('videoReal' in snap) setVideoReal(snap.videoReal);
     // Zoom must read rows for the restored inclusion/order, not a now-held anchor.
+    anchorPackLogos();
     relayout();
     setZoom(snap.zoom);
     applyBg(snap.bg);

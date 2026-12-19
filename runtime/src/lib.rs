@@ -168,6 +168,7 @@ pub mod native_svg;
 pub mod ownership;
 pub mod pack_export;
 pub mod pack_gallery;
+mod pack_gallery_style;
 pub mod pack_rows;
 pub mod package;
 pub mod panel_events;

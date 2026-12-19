@@ -7,10 +7,16 @@
 /* No webfont import: this panel runs offline on localhost, and an @import to
    fonts.googleapis.com blocks first paint until it times out. */
 :root{
+  color-scheme:dark;
   --bg:#06080d; --panel:#0c111b; --panel2:#11182633; --line:#1e2a3a;
   --txt:#e6eef8; --muted:#8aa0b8; --neon:#22d3ee; --neon2:#38bdf8; --bad:#f43f5e;
 }
+html{scroll-padding-top:120px}
 *{box-sizing:border-box}
+.skip-link{position:fixed;left:12px;top:-80px;z-index:20;background:var(--neon);
+  color:#021016;font-weight:700;padding:10px 14px;border-radius:10px;text-decoration:none}
+.skip-link:focus-visible{top:12px;outline:2px solid #fff;outline-offset:2px}
+main:focus{outline:none}
 body{margin:0;background:radial-gradient(1200px 800px at 70% -10%,#0b1a2b 0%,var(--bg) 60%);
   color:var(--txt);font-family:Inter,system-ui,Segoe UI,Roboto,sans-serif}
 /* Reserve the title and Save widths; the expanding toolbar wraps in its own
@@ -22,7 +28,7 @@ header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;
      with a grid of cards scrolling under it that was the largest per-frame
      cost left once the card shadows were gone. Opaque needs no blur. */
   background:linear-gradient(180deg,#0a0f1a,#0b1120);border-bottom:1px solid var(--line);
-  padding:14px 20px;gap:12px;align-items:center}
+  padding:10px 18px;gap:10px;align-items:center}
 .brand{border-radius:8px;flex:none;filter:drop-shadow(0 0 8px #22d3ee55)}
 h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.3px;white-space:nowrap;
   text-shadow:0 0 12px #22d3ee66}
@@ -32,7 +38,7 @@ h1 .dot{color:var(--neon)}
    controls that column was squeezed to a sliver and the line wrapped into a
    twelve-row tower. A full-width row cannot be squeezed by anything. */
 .status{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center;
-  color:var(--muted);font-size:13px;margin-top:-4px}
+  color:var(--muted);font-size:13px;margin-top:-2px;font-variant-numeric:tabular-nums}
 .count b{color:var(--neon2)}
 .drag-target{color:var(--neon);font-weight:600}
 /* Everything except Save selection sits together in the middle; Save stays
@@ -178,6 +184,8 @@ body.bg-gray  .thumb{background:#808a96}
 .hcard:hover{border-color:var(--neon2)}
 .hcard img,.hcard video{width:100%;height:42px;object-fit:contain;display:block}
 .hcard button{width:100%;padding:3px 2px;border-radius:0;font-size:11px}
+#holdCount{font-variant-numeric:tabular-nums}
+.hcard:focus-visible,#holding button:focus-visible{outline:2px solid var(--neon2);outline-offset:2px}
 #unholdAll{flex:none;font-size:12px;padding:6px 8px}
 body:not(.selmode) #toHold{display:none}
 /* Two centred rows above the emoji: the position first, then what it is.
@@ -197,12 +205,13 @@ body:not(.selmode) #toHold{display:none}
    drop and silently do nothing. Spans the whole grid row so the split reads as
    a rule across the page rather than one more tile in the flow. Its height is
    fixed too, for the same reason a card's is. */
-.packsep{grid-column:1/-1;height:var(--sepH,40px);display:flex;align-items:center;gap:1em;
-         font-size:calc(13px*var(--z,1));color:#fbbf24;font-weight:600}
+.packsep{grid-column:1/-1;height:var(--sepH,40px);display:flex;align-items:center;gap:.85em;
+         font-size:calc(13px*var(--z,1));color:#fbbf24;font-weight:600;
+         border-bottom:1px solid #5a441566;padding-bottom:2px}
 .packsep::after{content:"";flex:1;height:1px;background:#5a4415}
-.packsep img{width:2.6em;height:2.6em;border-radius:.6em;background:#1a1508;
+.packsep img{width:2.4em;height:2.4em;border-radius:.6em;background:#1a1508;
              padding:2px;border:1px solid #5a4415}
-.packsep .n{opacity:.75;font-weight:400}
+.packsep .n{opacity:.88;font-weight:500;font-variant-numeric:tabular-nums}
 .packsep.full .n{color:#fb7185;opacity:1}
 .packsep.over .n{color:#f43f5e;opacity:1;font-weight:700}
 /* The logo has no format, but it still gets an inner frame -- amber, to
@@ -297,7 +306,8 @@ body.compact .glyph,body.compact .lbl,body.compact .sub{display:none}
 #filters{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
 @media (max-width:700px){
   header{position:static;grid-template-columns:minmax(0,1fr) auto;padding:10px}
-  header .actions{grid-column:1/-1;grid-row:2}
+  header .actions{grid-column:1/-1;grid-row:2;justify-content:flex-start}
+  header .actions button,#save,#unholdAll{min-height:44px;min-width:44px}
   .hright{grid-column:2;grid-row:1}
   h1{white-space:normal}
 }
@@ -321,10 +331,11 @@ body.compact .glyph,body.compact .lbl,body.compact .sub{display:none}
   .card.picked::before,.hcard.picked::before{animation:none}}
 </style></head>
 <body class="bg-checker">
+<a class="skip-link" href="#main">Skip to emoji grid</a>
 <header>
   <div class="hleft">
     <img class="brand" src="/static/logo-128.png?v=__ICON_VER__" alt="" width="30" height="30">
-    <h1>Numera Emoji Mapper <span class="dot">●</span> Curate</h1>
+    <h1>Numera Emoji Mapper <span class="dot" aria-hidden="true">●</span> Curate</h1>
   </div>
   <div class="actions">
     <button type="button" id="undo" aria-keyshortcuts="Control+z" title="Undo the last reorder or selection change (Ctrl+Z)" disabled>&#8630; Undo (Ctrl+Z)</button>
@@ -332,24 +343,24 @@ body.compact .glyph,body.compact .lbl,body.compact .sub{display:none}
     <button type="button" id="resetAll" title="Restore order, holds, selection and view settings from the last successful Save">Reset all</button>
     <button type="button" id="importDraft" title="Load an exported draft back into the grid. Nothing is saved until you press Save.">Import draft</button>
     <input id="draftFile" type="file" accept="application/json,.json" hidden>
-    <span class="sep"></span>
+    <span class="sep" aria-hidden="true"></span>
     <button type="button" id="top" title="Jump to the first card">&#8593; Top</button>
     <button type="button" id="bot" title="Jump to the last card">&#8595; Bottom</button>
-    <span class="sep"></span>
+    <span class="sep" aria-hidden="true"></span>
     <button type="button" id="zoomOut" aria-label="Zoom out" aria-keyshortcuts="Control+-" title="Zoom out: smaller cards, more emoji per screen (Ctrl+wheel down, Ctrl+minus)">&#8722; (Ctrl+-)</button>
     <input id="zoomReset" aria-label="Zoom percentage" aria-keyshortcuts="Control+0" type="text" inputmode="numeric" value="100%" autocomplete="off"
            title="Type a zoom percentage and press Enter. Double-click resets to 100% (Ctrl+0).">
     <button type="button" id="zoomIn" aria-label="Zoom in" aria-keyshortcuts="Control+=" title="Zoom in: bigger cards (Ctrl+wheel up, Ctrl+plus)">+ (Ctrl++)</button>
-    <span class="sep"></span>
+    <span class="sep" aria-hidden="true"></span>
     <button type="button" id="all">Select all</button>
     <button type="button" id="none">Deselect all</button>
     <button type="button" id="inv">Invert</button>
     <button type="button" id="bg" title="Switch preview backdrop so black / hollow / faint emoji are visible">Backdrop: Checker</button>
-    <button type="button" id="anim" class="switch" aria-pressed="true" title="Freeze every animation on their first frame. The lightest the panel gets -- nothing is decoding."><span class="knob"></span><span id="animLabel">Animation: On</span></button>
-    <button type="button" id="animHover" class="switch" aria-pressed="false" title="Keep every card still until you hover or focus it. Lightest interactive mode for sorting."><span class="knob"></span><span id="animHoverLabel">Hover only: Off</span></button>
-    <button type="button" id="animAll" class="switch" aria-pressed="false" title="Animate every visible card instead of the 24 nearest the centre. Heavier."><span class="knob"></span><span id="animAllLabel">All visible: Off</span></button>
-    <button type="button" id="videoReal" class="switch" aria-pressed="false" title="Play the original video files instead of light previews. Heavier."><span class="knob"></span><span id="videoRealLabel">Real video: Off</span></button>
-    <button type="button" id="selmode" class="switch" aria-pressed="false" title="Pick several emoji and move them together. Drag from a pick box to select a run; drag a picked card to carry the whole set."><span class="knob"></span><span id="selLabel">Selection: Off</span></button>
+    <button type="button" id="anim" class="switch" aria-pressed="true" title="Freeze every animation on their first frame. The lightest the panel gets -- nothing is decoding."><span class="knob" aria-hidden="true"></span><span id="animLabel">Animation: On</span></button>
+    <button type="button" id="animHover" class="switch" aria-pressed="false" title="Keep every card still until you hover or focus it. Lightest interactive mode for sorting."><span class="knob" aria-hidden="true"></span><span id="animHoverLabel">Hover only: Off</span></button>
+    <button type="button" id="animAll" class="switch" aria-pressed="false" title="Animate every visible card instead of the 24 nearest the centre. Heavier."><span class="knob" aria-hidden="true"></span><span id="animAllLabel">All visible: Off</span></button>
+    <button type="button" id="videoReal" class="switch" aria-pressed="false" title="Play the original video files instead of light previews. Heavier."><span class="knob" aria-hidden="true"></span><span id="videoRealLabel">Real video: Off</span></button>
+    <button type="button" id="selmode" class="switch" aria-pressed="false" title="Pick several emoji and move them together. Drag from a pick box to select a run; drag a picked card to carry the whole set."><span class="knob" aria-hidden="true"></span><span id="selLabel">Selection: Off</span></button>
     <button type="button" id="toHold" aria-keyshortcuts="h" title="Move every picked emoji to the holding area (excluded from the next publish, kept for later; H on a focused card)">&#8594; Hold (H)</button>
   </div>
   <div class="hright"><button type="button" id="save" class="primary">Save selection</button></div>
@@ -375,19 +386,21 @@ body.compact .glyph,body.compact .lbl,body.compact .sub{display:none}
       <button type="button" data-filter="status" value="excluded" aria-pressed="false">Excluded</button>
       <button type="button" data-filter="status" value="holding" aria-pressed="false">In Holding</button>
     </div>
-    <span id="filterCount" role="status"></span>
+    <span id="filterCount" role="status" aria-live="polite"></span>
     <span id="filterReorder" hidden>Clear filters to reorder</span>
     <button id="filterReset" type="button" aria-keyshortcuts="Escape" disabled>Reset filters (Esc)</button>
   </div>
-  <div id="holding">
+  <div id="holding" role="region" aria-label="Holding tray">
     <span class="htitle">Holding (<b id="holdCount">0</b>) — drag an emoji here to park it; drag a parked one out to place it in a pack</span>
     <button id="unholdAll" type="button">Unhold all</button>
     <div class="hcards" id="holdCards"></div>
   </div>
 </header>
+<main id="main" tabindex="-1">
 <div id="alert" role="alert" aria-live="assertive"></div>
 <p id="filterEmpty" hidden>No emoji match these filters.</p>
 <div class="grid" id="grid"><div class="spacer" id="padTop"></div><div class="spacer" id="padBot"></div></div>
+</main>
 <div id="park" aria-hidden="true"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script id="items-data" type="application/json">__ITEMS__</script>

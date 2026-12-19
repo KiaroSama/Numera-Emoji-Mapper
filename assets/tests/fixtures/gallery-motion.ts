@@ -4,7 +4,10 @@ import type { Page } from '@playwright/test';
 import { expect, test, type OpenOptions, type PanelFixture } from '../browser-fixture.ts';
 
 const script = readFileSync(new URL('../../pack-gallery.js', import.meta.url), 'utf8');
-const css = readFileSync(new URL('../../pack-gallery.css', import.meta.url), 'utf8');
+const styleSource = readFileSync(new URL('../../../runtime/src/pack_gallery_style.rs', import.meta.url), 'utf8');
+const cssMatch = /GALLERY_CSS:\s*&str\s*=\s*r#"([\s\S]*?)"#;/.exec(styleSource);
+if (!cssMatch) throw new Error('Could not extract GALLERY_CSS from runtime/src/pack_gallery_style.rs');
+const css = cssMatch[1];
 const data = (path: string, type: string): string =>
   `data:${type};base64,${readFileSync(new URL(path, import.meta.url)).toString('base64')}`;
 const still = data('./still.webp', 'image/webp');

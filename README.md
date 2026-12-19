@@ -7,9 +7,10 @@
 **Build Telegram premium custom-emoji packs from any collection of images.**
 
 [![GitHub Actions CI status on main](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Emoji-Mapper/ci.yml?branch=main&event=push&style=flat-square&color=166534)](https://github.com/KiaroSama/Numera-Emoji-Mapper/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
+[![1520 test identities across Rust and browser suites](https://img.shields.io/badge/tests-1520%20cases-0d9488)](#checks)
+[![Gitleaks secret scan status on main](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Emoji-Mapper/gitleaks.yml?branch=main&event=push&style=flat-square&label=gitleaks&color=0f766e)](https://github.com/KiaroSama/Numera-Emoji-Mapper/actions/workflows/gitleaks.yml?query=branch%3Amain+event%3Apush)
 [![GNU General Public License v3.0 or later](https://img.shields.io/github/license/KiaroSama/Numera-Emoji-Mapper?style=flat-square&color=2563eb)](LICENSE)
 [![Latest Git tag release](https://img.shields.io/github/v/tag/KiaroSama/Numera-Emoji-Mapper?style=flat-square&label=release&color=ea580c)](https://github.com/KiaroSama/Numera-Emoji-Mapper/tags)
-[![1516 preserved test identities across Rust and browser suites](https://img.shields.io/badge/tests-1516%20cases-0d9488)](#checks)
 [![Rust 1.100.1 toolchain measured via rustc](https://img.shields.io/badge/Rust-1.100.1-8b5cf6)](rust-toolchain.toml)
 [![Runs on Linux x64, Linux arm64, Windows x64, and Windows arm64](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%2064--bit-0891b2)](.github/workflows/release.yml)
 [![Prebuilt signed standalone archives](https://img.shields.io/badge/install-Prebuilt%20ZIP-4f46e5)](#install-a-ready-built-package)
@@ -140,7 +141,7 @@ Copy `.env.example` to `.env` and fill in your configuration before contacting
 Telegram. Runtime temp/cache files stay in `logs/tmp/` and `.cache/` beside the
 application.
 
-Each archive includes [third-party notices](THIRD_PARTY_NOTICES.md) and the
+Each archive includes the project [LICENSE](LICENSE) and the
 bundled renderer's original license and provenance files under `licenses/rlottie/`.
 These files are covered by the package's SHA256 inventory.
 

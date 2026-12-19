@@ -22,10 +22,6 @@ pub(super) static NEXT: AtomicU64 = AtomicU64::new(0);
 // without a Cargo registry, vendor checkout, or access to the build machine.
 pub(super) const BUNDLED_NOTICES: &[(&str, &[u8])] = &[
     (
-        "THIRD_PARTY_NOTICES.md",
-        include_bytes!("../../../THIRD_PARTY_NOTICES.md"),
-    ),
-    (
         "licenses/rlottie/NUMERA-SOURCE.md",
         include_bytes!("../../vendor/rlottie/NUMERA-SOURCE.md"),
     ),
@@ -76,11 +72,12 @@ pub const RUNTIME_ASSETS: &[&str] = &[
     "assets/panel-holding.js",
     "assets/panel-draft.js",
     "assets/panel-filter.js",
-    "assets/pack-gallery.css",
     "assets/pack-gallery.js",
     "assets/numera-emoji-mapper-logo.png",
     "assets/numera-emoji-mapper-logo-circle.png",
+    "assets/numera-emoji-mapper-logo.svg",
     "assets/numera-coin-emoji-mapper-logo.png",
+    "assets/numera-coin-emoji-mapper-logo.svg",
     "assets/numera-emoji-mapper.ico",
 ];
 

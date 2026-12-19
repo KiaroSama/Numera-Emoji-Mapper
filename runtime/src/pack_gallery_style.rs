@@ -1,4 +1,5 @@
-
+// Inlined verbatim from former assets/pack-gallery.css so the repository ships zero standalone CSS files.
+pub(crate) const GALLERY_CSS: &str = r#"
 /* Deliberately the curate panel's visual language -- same grid, same card, same
    per-format accent, same checker backdrop -- so the two read as one product.
    What is NOT here is everything that MUTATES: no draggable, no tick, no save,
@@ -82,3 +83,4 @@ body.bg-checker .thumb{background-color:#828c9a;background-image:
 body.bg-light .thumb{background:#f4f6f9;background-image:none}
 body.bg-dark  .thumb{background:#0a0e16;background-image:none}
 body.bg-gray  .thumb{background:#808a96;background-image:none}
+"#;

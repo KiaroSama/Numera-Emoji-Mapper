@@ -200,6 +200,7 @@ perf.data.old
 /.claude/
 /.kiro/
 /.codex/
+/.opencode/
 /graphify-out/
 /.env
 /.env.*
