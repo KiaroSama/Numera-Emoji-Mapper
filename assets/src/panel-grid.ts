@@ -9,7 +9,7 @@
 //
 // panel-actions.ts (loaded after this file) owns the gestures and the network;
 // the shared state it needs -- `picked`, `carried`, `cards` -- is declared here.
-"use strict";
+'use strict';
 
 function requireEl<T extends HTMLElement = HTMLElement>(id: string): T {
     const node = document.getElementById(id);
@@ -17,12 +17,12 @@ function requireEl<T extends HTMLElement = HTMLElement>(id: string): T {
     return node as T;
 }
 
-const ITEMS: PanelItem[] = JSON.parse(requireEl("items-data").textContent ?? "[]") as PanelItem[];
-const grid = requireEl("grid");
-const padTop = requireEl("padTop");
-const padBot = requireEl("padBot");
-const park = requireEl("park");
-const rmQuery = matchMedia("(prefers-reduced-motion: reduce)");
+const ITEMS: PanelItem[] = JSON.parse(requireEl('items-data').textContent ?? '[]') as PanelItem[];
+const grid = requireEl('grid');
+const padTop = requireEl('padTop');
+const padBot = requireEl('padBot');
+const park = requireEl('park');
+const rmQuery = matchMedia('(prefers-reduced-motion: reduce)');
 let RM = rmQuery.matches;
 const cards = new Map<string, HTMLDivElement>(); // key -> card element, MOUNTED cards only
 const picked = new Set<string>(); // selection mode: keys that move together
@@ -98,47 +98,47 @@ function previewSources(img: HTMLImageElement, key: string): void {
     const tier = compact ? PREVIEW_TIERS.compact : PREVIEW_TIERS.full;
     const size = compact && devicePixelRatio <= 1 ? tier.size : PREVIEW_TIERS.full.size;
     const fps = tier.fps;
-    const wasPlaying = Boolean(img.dataset.anim) && img.getAttribute("src") === img.dataset.anim;
-    img.dataset.anim = "/preview/" + key + "?fps=" + fps + "&size=" + size;
-    img.dataset.still = "/preview/" + key + "?still=1&size=" + size;
+    const wasPlaying = Boolean(img.dataset.anim) && img.getAttribute('src') === img.dataset.anim;
+    img.dataset.anim = '/preview/' + key + '?fps=' + fps + '&size=' + size;
+    img.dataset.still = '/preview/' + key + '?still=1&size=' + size;
     const want = wasPlaying ? img.dataset.anim : img.dataset.still;
-    if (img.getAttribute("src") !== want) img.src = want;
+    if (img.getAttribute('src') !== want) img.src = want;
 }
 
 function makeThumb(it: PanelItem): HTMLDivElement {
-    const box = el("div", "thumb");
-    if (ANIM_HOVER && (it.fmt === "animated" || it.fmt === "video")) box.tabIndex = 0;
-    const src = "/img/" + encodeURIComponent(it.key);
-    if (it.fmt === "video" && !VIDEO_REAL) {
+    const box = el('div', 'thumb');
+    if (ANIM_HOVER && (it.fmt === 'animated' || it.fmt === 'video')) box.tabIndex = 0;
+    const src = '/img/' + encodeURIComponent(it.key);
+    if (it.fmt === 'video' && !VIDEO_REAL) {
         // By default a video emoji is an animated preview image, decoded off the
         // main thread and inside the animation budget; "Real video" brings back
         // the player below for whoever needs the original file.
-        const img = el("img");
-        img.decoding = "async";
-        img.alt = it.label || "";
+        const img = el('img');
+        img.decoding = 'async';
+        img.alt = it.label || '';
         previewSources(img, encodeURIComponent(it.key));
         box.appendChild(img);
-    } else if (it.fmt === "video") {
-        const v = el("video");
+    } else if (it.fmt === 'video') {
+        const v = el('video');
         v.muted = true;
         v.loop = true;
         v.playsInline = true;
         // Mount without a source so off-screen cards do not create players.
         // The motion gate decides when this card may play.
-        v.preload = "metadata";
-        v.dataset.play = "1";
+        v.preload = 'metadata';
+        v.dataset.play = '1';
         // No src yet: see videoIO. The URL waits on the element until the card is
         // about to be seen, so a mounted card costs no media player.
-        v.dataset.src = src + "#t=0.001";
-        v.poster = "/preview/" + encodeURIComponent(it.key) + "?still=1";
+        v.dataset.src = src + '#t=0.001';
+        v.poster = '/preview/' + encodeURIComponent(it.key) + '?still=1';
         box.appendChild(v);
-    } else if (it.fmt === "animated") {
+    } else if (it.fmt === 'animated') {
         // An animated WebP, played by the browser itself. This used to be a
         // lottie.js SVG player per card (~704 DOM nodes each) which is what made
         // this panel crawl. One <img> animates on the compositor.
-        const img = el("img");
-        img.decoding = "async";
-        img.alt = it.label || "";
+        const img = el('img');
+        img.decoding = 'async';
+        img.alt = it.label || '';
         // Starts as the still. The observer swaps in the animation when the card
         // is in the viewport -- an animated image the browser cannot show still
         // costs its decoded frames (~2.5 MB each here).
@@ -146,12 +146,12 @@ function makeThumb(it: PanelItem): HTMLDivElement {
         previewSources(img, k);
         box.appendChild(img);
     } else {
-        const img = el("img");
+        const img = el('img');
         // Not loading=lazy: a card is only built once its row is within half a
         // screen of the viewport, so the window IS the lazy loading, and a browser
         // heuristic on top of it only delayed the buffer rows until they popped.
-        img.decoding = "async";
-        img.alt = it.label || ""; // property assignment: no attribute injection
+        img.decoding = 'async';
+        img.alt = it.label || ''; // property assignment: no attribute injection
         img.src = src;
         box.appendChild(img);
     }
@@ -162,33 +162,33 @@ function makeCard(it: PanelItem): HTMLDivElement {
     // fmt-* drives the colour: static, animated and video are told apart at a
     // glance instead of by reading the badge on every card.
     const card = el(
-        "div",
-        it.isLogo ? "card logo" : "card fmt-" + it.fmt + " " + (it.included ? "on" : "off"),
+        'div',
+        it.isLogo ? 'card logo' : 'card fmt-' + it.fmt + ' ' + (it.included ? 'on' : 'off'),
     );
     card.dataset.key = it.key;
     if (!it.isLogo) {
         card.tabIndex = 0;
-        card.setAttribute("role", "button");
-        card.setAttribute("aria-label", it.label || it.emoji || it.key);
+        card.setAttribute('role', 'button');
+        card.setAttribute('aria-label', it.label || it.emoji || it.key);
     } else {
-        card.setAttribute("role", "img");
-        card.setAttribute("aria-roledescription", "pack logo");
+        card.setAttribute('role', 'img');
+        card.setAttribute('aria-roledescription', 'pack logo');
         card.setAttribute(
-            "aria-label",
-            typeof it.pack === "number" && it.pack > 0
+            'aria-label',
+            typeof it.pack === 'number' && it.pack > 0
                 ? `Pack ${it.pack} brand logo`
-                : "Brand logo, always first",
+                : 'Brand logo, always first',
         );
     }
     // One flex column, not three absolutely-positioned corners: a column cannot
     // overlap by construction. Number first, format under it, per owner request.
-    const hdr = el("div", "hdr");
+    const hdr = el('div', 'hdr');
     // Filled by render(), never here: a number written at build time is right
     // exactly once, and wrong from the first drag onwards.
-    hdr.appendChild(el("span", "pos", ""));
-    hdr.appendChild(el("span", "badge", it.isLogo ? "logo" : it.fmt));
-    if (!it.isLogo) hdr.appendChild(el("span", "tick", it.included ? "✓" : "✕"));
-    if (!it.isLogo) hdr.appendChild(el("span", "pick"));
+    hdr.appendChild(el('span', 'pos', ''));
+    hdr.appendChild(el('span', 'badge', it.isLogo ? 'logo' : it.fmt));
+    if (!it.isLogo) hdr.appendChild(el('span', 'tick', it.included ? '✓' : '✕'));
+    if (!it.isLogo) hdr.appendChild(el('span', 'pick'));
     card.appendChild(hdr);
     card.appendChild(makeThumb(it));
     // The glyph the sticker carries. Telegram never shows it -- a custom emoji
@@ -197,30 +197,30 @@ function makeCard(it: PanelItem): HTMLDivElement {
     // A compact card shows only its header and thumbnail; the text rows used to
     // be built and hidden with CSS, three nodes per card nobody could see.
     if (zoom < COMPACT_BELOW) return card;
-    const gl = el("div", "glyph", it.emoji || "—");
+    const gl = el('div', 'glyph', it.emoji || '—');
     gl.title = it.emoji
-        ? "Glyph carried by this emoji: " + it.emoji
-        : "This emoji carries no glyph";
+        ? 'Glyph carried by this emoji: ' + it.emoji
+        : 'This emoji carries no glyph';
     card.appendChild(gl);
-    const lbl = el("div", "lbl", it.label || "");
+    const lbl = el('div', 'lbl', it.label || '');
     // copyId is decided server-side (panel.copy_id_for) so it is unit-tested.
     if (it.copyId) {
-        lbl.classList.add("copyable");
+        lbl.classList.add('copyable');
         lbl.dataset.copy = it.copyId;
-        lbl.title = "Click to copy " + it.copyId;
+        lbl.title = 'Click to copy ' + it.copyId;
     } else if (it.label) {
         lbl.title = it.label; // the clamp may have cut it short
     }
     card.appendChild(lbl);
     const sub = el(
-        "div",
-        "sub",
-        it.isLogo ? "always first, not part of the catalog" : it.key.slice(0, 10) + "…",
+        'div',
+        'sub',
+        it.isLogo ? 'always first, not part of the catalog' : it.key.slice(0, 10) + '…',
     );
     // It is the catalog's content key, not anything Telegram issued. People read
     // "a:65e766…" as an emoji id and it is not one -- it is our own hash of the
     // picture, which is what dedup and the media filename are keyed on.
-    if (!it.isLogo) sub.title = "Catalog content key (our hash of the picture): " + it.key;
+    if (!it.isLogo) sub.title = 'Catalog content key (our hash of the picture): ' + it.key;
     card.appendChild(sub);
     return card;
 }
@@ -238,14 +238,14 @@ function packStartsFor(
     items: readonly PanelItem[],
     previewPack?: number | null,
 ): { starts: PackStart[]; logo: PanelItem | undefined } {
-    const logo = items.find((x) => x.isLogo);
+    const logo = items.find(x => x.isLogo);
     const capacity = PER_SET - (logo ? 1 : 0); // items that fit beside the logo
     // An emoji already live in a pack knows WHICH pack (--with-pack sets it), and
     // then membership decides the boundaries. Capacity arithmetic cannot: two
     // published packs of 95 and 96 are neither of them PER_SET, so counting to
     // capacity finds no seam at all -- which is exactly how two packs came to
     // look like one long list.
-    const byMembership = items.some((x) => x.pack != null && x.included);
+    const byMembership = items.some(x => x.pack != null && x.included);
     const starts: PackStart[] = [];
     let inPack = 0;
     let cur: number | undefined;
@@ -296,8 +296,8 @@ let innerW = 0;
 
 function layoutRows(): void {
     const compact = zoom < COMPACT_BELOW;
-    const wasCompact = document.body.classList.contains("compact");
-    document.body.classList.toggle("compact", compact);
+    const wasCompact = document.body.classList.contains('compact');
+    document.body.classList.toggle('compact', compact);
     // Crossing the line changes a card's shape, so the mounted ones are rebuilt --
     // except under a drag, which holds the cards it carries; they catch up on the
     // next zoom.
@@ -311,11 +311,11 @@ function layoutRows(): void {
     G.cardH = Math.round((compact ? BASE.cardHCompact : BASE.cardH) * zoom);
     G.sepH = Math.round(BASE.sepH * zoom);
     G.cols = Math.max(1, Math.floor((innerW + G.gap) / (BASE.cardW * zoom + G.gap)));
-    setVar("--cols", G.cols);
-    setVar("--gap", G.gap + "px");
-    setVar("--cardH", G.cardH + "px");
-    setVar("--sepH", G.sepH + "px");
-    setVar("--z", zoom);
+    setVar('--cols', G.cols);
+    setVar('--gap', G.gap + 'px');
+    setVar('--cardH', G.cardH + 'px');
+    setVar('--sepH', G.sepH + 'px');
+    setVar('--z', zoom);
 
     const filtered = filtersActive();
     const { starts, logo } = filtered
@@ -372,7 +372,7 @@ function layoutRows(): void {
             const over = Math.max(0, used - PER_SET);
             sepAt.set(anchor, {
                 run: p,
-                title: pk != null ? "Pack " + pk : "Pack " + (p + 1),
+                title: pk != null ? 'Pack ' + pk : 'Pack ' + (p + 1),
                 pack: pk,
                 from: hasLogo ? 0 : 1,
                 to: emojiByPack?.get(packKey) ?? 0,
@@ -411,11 +411,11 @@ function measure(): void {
     const cs = getComputedStyle(grid);
     gridTop = r.top + scrollY + parseFloat(cs.paddingTop);
     innerW = grid.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    const alert = requireEl("alert");
-    const headerEl = document.querySelector<HTMLElement>("header");
+    const alert = requireEl('alert');
+    const headerEl = document.querySelector<HTMLElement>('header');
     const header = headerEl ? headerEl.offsetHeight : 0;
-    alert.style.top = header + "px"; // the banner sticks just under the header
-    headerH = header + (alert.classList.contains("show") ? alert.offsetHeight : 0);
+    alert.style.top = header + 'px'; // the banner sticks just under the header
+    headerH = header + (alert.classList.contains('show') ? alert.offsetHeight : 0);
 }
 
 // First row whose bottom edge is below `y`, and last row whose top is above.
@@ -448,27 +448,27 @@ function sepNode(row: SepRow): HTMLDivElement {
     // leaving every row below the collision a marker's height out of place.
     let box = seps[row.sep.run];
     if (!box) {
-        box = el("div", "packsep");
-        const logo = ITEMS.find((x) => x.isLogo);
+        box = el('div', 'packsep');
+        const logo = ITEMS.find(x => x.isLogo);
         if (logo) {
-            const img = document.createElement("img");
-            img.src = "/img/" + encodeURIComponent(logo.key);
-            img.alt = "";
+            const img = document.createElement('img');
+            img.src = '/img/' + encodeURIComponent(logo.key);
+            img.alt = '';
             box.appendChild(img);
         }
-        box.appendChild(el("span", "", ""));
-        box.appendChild(el("span", "n", ""));
+        box.appendChild(el('span', '', ''));
+        box.appendChild(el('span', 'n', ''));
         seps[row.sep.run] = box;
     }
     const { sep } = row;
     box.dataset.at = String(row.at);
-    box.dataset.pack = sep.pack != null ? String(sep.pack) : "";
-    const titleSpan = box.querySelector("span");
+    box.dataset.pack = sep.pack != null ? String(sep.pack) : '';
+    const titleSpan = box.querySelector('span');
     if (titleSpan) titleSpan.textContent = sep.title;
-    const tail = sep.over > 0 ? `${sep.over} over` : sep.free === 0 ? "full" : `${sep.free} free`;
+    const tail = sep.over > 0 ? `${sep.over} over` : sep.free === 0 ? 'full' : `${sep.free} free`;
     if (box.lastChild) box.lastChild.textContent = `${sep.used}/${PER_SET} · ${tail}`;
-    box.classList.toggle("full", sep.free === 0 && sep.over === 0);
-    box.classList.toggle("over", sep.over > 0);
+    box.classList.toggle('full', sep.free === 0 && sep.over === 0);
+    box.classList.toggle('over', sep.over > 0);
     return box;
 }
 
@@ -478,7 +478,7 @@ function mount(k: number): HTMLDivElement {
     if (!c) {
         c = makeCard(it);
         cards.set(it.key, c);
-        for (const n of c.querySelectorAll("img[data-anim],video[data-play]")) {
+        for (const n of c.querySelectorAll('img[data-anim],video[data-play]')) {
             if (animIO) animIO.observe(n);
             if (n instanceof HTMLVideoElement && n.dataset.play) {
                 if (videoIO) videoIO.observe(n);
@@ -490,10 +490,10 @@ function mount(k: number): HTMLDivElement {
         const draggable = !filtersActive();
         if (c.draggable !== draggable) c.draggable = draggable;
         const pressed = String(selMode && it.included ? picked.has(it.key) : it.included);
-        if (c.getAttribute("aria-pressed") !== pressed) c.setAttribute("aria-pressed", pressed);
+        if (c.getAttribute('aria-pressed') !== pressed) c.setAttribute('aria-pressed', pressed);
     }
-    c.classList.toggle("picked", picked.has(it.key));
-    c.classList.toggle("drag", carried.has(it.key));
+    c.classList.toggle('picked', picked.has(it.key));
+    c.classList.toggle('drag', carried.has(it.key));
     return c;
 }
 
@@ -501,7 +501,7 @@ function mount(k: number): HTMLDivElement {
 function unmountCard(c: HTMLElement): void {
     const key = c.dataset.key;
     if (key) cards.delete(key);
-    for (const n of c.querySelectorAll("img[data-anim],video[data-play]")) {
+    for (const n of c.querySelectorAll('img[data-anim],video[data-play]')) {
         if (animIO) animIO.unobserve(n);
         forgetNode(n);
         // A detached <video> keeps its player, and its decoder, until the garbage
@@ -517,9 +517,9 @@ function unmountCard(c: HTMLElement): void {
 
 function setSpacer(node: HTMLElement, h: number): void {
     if (h > 0) {
-        node.style.height = h + "px";
-        node.style.display = "";
-    } else node.style.display = "none";
+        node.style.height = h + 'px';
+        node.style.display = '';
+    } else node.style.display = 'none';
 }
 
 /** Project the rows near the viewport into the DOM. Safe to call often. */
@@ -592,7 +592,7 @@ function render(): void {
 }
 
 function retire(node: ChildNode): void {
-    if (!(node instanceof HTMLElement) || !node.classList.contains("card")) {
+    if (!(node instanceof HTMLElement) || !node.classList.contains('card')) {
         node.remove();
         return;
     }
@@ -636,11 +636,11 @@ function setZoom(z: number): void {
     zoomAnchor = anchor;
     zoom = z;
     for (const c of cards.values()) {
-        const img = c.querySelector<HTMLImageElement>("img[data-anim]");
+        const img = c.querySelector<HTMLImageElement>('img[data-anim]');
         const key = c.dataset.key;
         if (img && key) previewSources(img, encodeURIComponent(key));
     }
-    prefs.set("panelZoom", String(z));
+    prefs.set('panelZoom', String(z));
     paintZoom();
     layoutRows();
     // render() BEFORE the scroll: the spacers are what give the document its
@@ -661,17 +661,17 @@ function paintZoom(): void {
     // .value, not .textContent -- zoomReset is a typeable <input> now (an exact
     // percentage was the one thing the +/- buttons and Ctrl+wheel could not
     // give), and .textContent on an <input> silently does nothing at all.
-    requireEl<HTMLInputElement>("zoomReset").value = Math.round(zoom * 100) + "%";
+    requireEl<HTMLInputElement>('zoomReset').value = Math.round(zoom * 100) + '%';
 }
 function loadZoom(): void {
     // `|| 1` covers a stored value that is not a number at all: NaN would clamp
     // to ZOOM_MIN and the panel would open at 40 % for good.
-    const z = parseFloat(prefs.get("panelZoom", "1")) || 1;
+    const z = parseFloat(prefs.get('panelZoom', '1')) || 1;
     zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
     paintZoom();
 }
-requireEl("zoomIn").onclick = () => setZoom(zoom * ZOOM_STEP);
-requireEl("zoomOut").onclick = () => setZoom(zoom / ZOOM_STEP);
+requireEl('zoomIn').onclick = () => setZoom(zoom * ZOOM_STEP);
+requireEl('zoomOut').onclick = () => setZoom(zoom / ZOOM_STEP);
 // Typing a value, Enter to reset (dblclick) and Ctrl+0 all live in
 // panel-holding.ts -- a plain click has to leave the caret alone now that
 // this is a text field, not a button.
@@ -679,7 +679,7 @@ requireEl("zoomOut").onclick = () => setZoom(zoom / ZOOM_STEP);
 // which is what anyone rolling the wheel with Ctrl held over a grid means.
 // passive:false is what allows preventDefault to stop the browser zoom.
 addEventListener(
-    "wheel",
+    'wheel',
     (e: WheelEvent) => {
         if (!e.ctrlKey) return;
         e.preventDefault();
@@ -687,15 +687,15 @@ addEventListener(
     },
     { passive: false },
 );
-addEventListener("keydown", (e: KeyboardEvent) => {
+addEventListener('keydown', (e: KeyboardEvent) => {
     if (!(e.ctrlKey || e.metaKey)) return;
-    if (e.key === "=" || e.key === "+") {
+    if (e.key === '=' || e.key === '+') {
         e.preventDefault();
         setZoom(zoom * ZOOM_STEP);
-    } else if (e.key === "-" || e.key === "_") {
+    } else if (e.key === '-' || e.key === '_') {
         e.preventDefault();
         setZoom(zoom / ZOOM_STEP);
-    } else if (e.key === "0") {
+    } else if (e.key === '0') {
         e.preventDefault();
         setZoom(1);
     }
@@ -711,7 +711,7 @@ function scheduleRender(): void {
         render();
     });
 }
-addEventListener("resize", () => {
+addEventListener('resize', () => {
     measure();
     relayout();
 });
@@ -721,14 +721,14 @@ addEventListener("resize", () => {
 // land before the later scripts that render() depends on have loaded.
 function observeLayout(): void {
     if (!window.ResizeObserver) return;
-    new ResizeObserver((es) => {
+    new ResizeObserver(es => {
         const w = es[es.length - 1].contentRect.width;
         if (w !== innerW) {
             innerW = w;
             relayout();
         }
     }).observe(grid);
-    const headerEl = document.querySelector("header");
+    const headerEl = document.querySelector('header');
     if (headerEl)
         new ResizeObserver(() => {
             measure();
@@ -740,25 +740,25 @@ function observeLayout(): void {
 function updateCount(): void {
     // The logo ships in every set, so it counts. It is not toggleable, hence
     // always included.
-    const logo = ITEMS.filter((x) => x.isLogo).length;
-    const real = ITEMS.filter((x) => !x.isLogo);
-    const included = real.filter((x) => x.included).length + logo;
+    const logo = ITEMS.filter(x => x.isLogo).length;
+    const real = ITEMS.filter(x => !x.isLogo);
+    const included = real.filter(x => x.included).length + logo;
     // Never silent: a grid that quietly drops 200 emoji is indistinguishable
     // from one that lost them.
-    const note = document.getElementById("hiddenNote");
+    const note = document.getElementById('hiddenNote');
     if (note) {
         note.textContent = HIDDEN
             ? `· ${HIDDEN} in finished packs (hidden — numera-emoji panel --all shows them)`
-            : "";
+            : '';
     }
-    const stale = document.getElementById("staleNote");
+    const stale = document.getElementById('staleNote');
     if (stale) {
         stale.textContent = STALE
             ? `· catalog busy (a publish may be running) — showing the view from ${STALE} UTC; reload later`
-            : "";
+            : '';
     }
-    requireEl("selCount").textContent = String(included);
-    requireEl("totCount").textContent = String(real.length + logo);
+    requireEl('selCount').textContent = String(included);
+    requireEl('totCount').textContent = String(real.length + logo);
     // The number of packs is the number of runs the GRID draws, read from the
     // same function that draws them. Dividing the total by PER_SET counted the
     // logo ONCE for the whole selection, but every pack is led by one and so
@@ -767,22 +767,22 @@ function updateCount(): void {
     const packs = Math.max(1, packStarts().starts.length);
     const perPack = PER_SET - (logo ? 1 : 0);
     const chosen = included - logo;
-    const warn = requireEl("capWarn");
+    const warn = requireEl('capWarn');
     if (packs > 1) {
         // Membership is not capacity: this page cannot see how full a published
         // pack already is, and build_collection can be asked for mixed or
         // per-format packs. Call it an estimate rather than print a number that
         // is only sometimes right.
-        warn.textContent = ITEMS.some((x) => x.pack != null && x.included)
+        warn.textContent = ITEMS.some(x => x.pack != null && x.included)
             ? `· spans ${packs} packs (estimate: this grid cannot see how full the ` +
               `live packs already are)`
             : `· ${chosen} emoji, ${perPack} per set` +
-              (logo ? " beside the logo" : "") +
+              (logo ? ' beside the logo' : '') +
               `, so this publishes as ${packs} packs` +
-              (logo ? " (each led by the logo)" : "");
-        warn.style.display = "";
+              (logo ? ' (each led by the logo)' : '');
+        warn.style.display = '';
     } else {
-        warn.style.display = "none";
+        warn.style.display = 'none';
     }
     onCountUpdated?.();
 }
@@ -791,8 +791,8 @@ function updateCount(): void {
 function setCard(it: PanelItem): void {
     const el2 = cards.get(it.key);
     if (!el2) return;
-    el2.classList.toggle("on", it.included);
-    el2.classList.toggle("off", !it.included);
-    const tick = el2.querySelector(".tick");
-    if (tick) tick.textContent = it.included ? "✓" : "✕";
+    el2.classList.toggle('on', it.included);
+    el2.classList.toggle('off', !it.included);
+    const tick = el2.querySelector('.tick');
+    if (tick) tick.textContent = it.included ? '✓' : '✕';
 }

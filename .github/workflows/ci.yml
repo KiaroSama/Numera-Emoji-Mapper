@@ -371,7 +371,7 @@ jobs:
           npx --prefix worker tsc -p assets/tsconfig.tests.json --noEmit
           git diff --exit-code -- assets/panel-*.js assets/pack-gallery.js
           PATH="$PWD/worker/node_modules/.bin:$PATH" oxlint -c worker/oxlint.assets.config.ts assets/src assets/tests assets/playwright.config.ts
-          PATH="$PWD/worker/node_modules/.bin:$PATH" oxfmt --check assets/src assets/tests assets/playwright.config.ts
+          PATH="$PWD/worker/node_modules/.bin:$PATH" oxfmt --check -c assets/.oxfmtrc.json assets/src assets/tests assets/playwright.config.ts
       - name: Audit browser test dependencies
         run: npm audit --audit-level=high
       - name: Cache Playwright Chromium

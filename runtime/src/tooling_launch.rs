@@ -78,6 +78,11 @@ pub async fn foreground(
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
+    if !launch.environment.contains_key("LLVM_PROFILE_FILE")
+        && let Ok(profile) = std::env::var("LLVM_PROFILE_FILE")
+    {
+        command.env("LLVM_PROFILE_FILE", profile);
+    }
     let mut owner = match OwnedProcess::spawn_console(&mut command, owner_directory) {
         Ok(owner) => owner,
         Err(error) => {

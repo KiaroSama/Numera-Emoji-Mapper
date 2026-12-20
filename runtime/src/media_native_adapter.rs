@@ -420,10 +420,16 @@ impl NativeMediaAdapter {
             "VIRTUAL_ENV",
             "LANG",
             "LC_ALL",
+            "LLVM_PROFILE_FILE",
         ] {
             if let Some(value) = crate::codec_process::env_lookup(environment, key) {
                 command.env(key, value);
             }
+        }
+        if crate::codec_process::env_lookup(environment, "LLVM_PROFILE_FILE").is_none()
+            && let Ok(profile) = std::env::var("LLVM_PROFILE_FILE")
+        {
+            command.env("LLVM_PROFILE_FILE", profile);
         }
         command
             .env("NUMERA_EMOJI_MAPPER_NO_DOTENV", "1")

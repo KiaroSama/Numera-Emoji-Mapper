@@ -254,6 +254,7 @@ pub(super) fn config(path: &str) -> bool {
         || path == "worker/oxlint.assets.config.ts"
         || path == "worker/.oxlintrc.json"
         || path == ".oxfmtrc.json"
+        || path == "assets/.oxfmtrc.json"
         || path == "worker/.oxfmtrc.json"
         || path == "tests/runtime-tests.toml"
         || path.starts_with(".cargo/") && path.ends_with(".toml")

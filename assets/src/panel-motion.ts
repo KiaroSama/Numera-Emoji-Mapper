@@ -8,11 +8,11 @@
 // when the card comes within a row of the viewport and released when it leaves.
 const videoIO = window.IntersectionObserver
     ? new IntersectionObserver(
-          (es) => {
+          es => {
               for (const e of es)
                   if (e.target instanceof HTMLVideoElement) attachVideo(e.target, e.isIntersecting);
           },
-          { root: null, rootMargin: "0px" },
+          { root: null, rootMargin: '0px' },
       )
     : null;
 
@@ -44,16 +44,16 @@ function attachVideo(v: HTMLVideoElement, on: boolean): void {
         return;
     const active = on && ANIM_ON && !document.hidden;
     if (scrollThaw !== null) {
-        if (!active && v.getAttribute("src")) pendingDetach.add(v);
+        if (!active && v.getAttribute('src')) pendingDetach.add(v);
         return;
     }
     try {
         if (active) {
             const src = v.dataset.src;
-            if (!v.getAttribute("src") && src) v.src = src;
-        } else if (v.getAttribute("src")) {
+            if (!v.getAttribute('src') && src) v.src = src;
+        } else if (v.getAttribute('src')) {
             v.pause();
-            v.removeAttribute("src");
+            v.removeAttribute('src');
             v.load();
         }
     } catch {}
@@ -91,7 +91,7 @@ function mayAnimate(inViewFlag: boolean, hover = false): boolean {
 // mounting/destroying a player was not.
 const animIO = window.IntersectionObserver
     ? new IntersectionObserver(
-          (es) => {
+          es => {
               for (const e of es) {
                   const t = e.target;
                   const live = mayAnimate(
@@ -114,7 +114,7 @@ const animIO = window.IntersectionObserver
                   scheduleAllocate();
               }
           },
-          { root: null, rootMargin: "0px" },
+          { root: null, rootMargin: '0px' },
       )
     : null; // see freezeAll(): a band
 // beyond the viewport animated a row nobody was looking at, above AND below.
@@ -125,19 +125,19 @@ const animIO = window.IntersectionObserver
 // CPU jump the owner saw the moment Animation was switched on. "All visible"
 // lifts the cap for whoever wants the old behaviour.
 const ANIM_BUDGET = 24;
-let ANIM_ALL = prefs.get("animAll", "0") === "1";
-let ANIM_HOVER = prefs.get("animHover", "0") === "1";
+let ANIM_ALL = prefs.get('animAll', '0') === '1';
+let ANIM_HOVER = prefs.get('animHover', '0') === '1';
 const inView = new Set<HTMLImageElement>(); // animated <img> intersecting the viewport
 const playing = new Set<HTMLImageElement>(); // <img> currently showing their animated source
 function showStill(n: HTMLImageElement): void {
     playing.delete(n);
     const still = n.dataset.still;
-    if (still && n.getAttribute("src") !== still) n.src = still;
+    if (still && n.getAttribute('src') !== still) n.src = still;
 }
 function showMotion(n: HTMLImageElement): void {
     playing.add(n);
     const anim = n.dataset.anim;
-    if (anim && n.getAttribute("src") !== anim) n.src = anim;
+    if (anim && n.getAttribute('src') !== anim) n.src = anim;
 }
 function forgetNode(n: Element): void {
     if (n instanceof HTMLImageElement) {
@@ -155,16 +155,16 @@ function previewNode(): Element | null {
     if (!mayAnimate(false, true)) return null;
     let selector: string;
     if (ANIM_HOVER) {
-        selector = ".card";
+        selector = '.card';
     } else if (RM) {
-        selector = ".fmt-video .thumb";
+        selector = '.fmt-video .thumb';
     } else {
         return null;
     }
     const from = (target: Element | null): Element | null =>
         target && grid.contains(target) ? target.closest(selector) : null;
     const card = focusLast ? from(focused) || from(hovered) : from(hovered) || from(focused);
-    const n = card && card.querySelector("img[data-anim],video[data-play]");
+    const n = card && card.querySelector('img[data-anim],video[data-play]');
     if (!n) return null;
     const r = n.getBoundingClientRect();
     return r.bottom > headerH && r.top < innerHeight ? n : null;
@@ -187,15 +187,15 @@ function handlePreviewBoundary(target: EventTarget | null, focus: boolean): void
     if (focus) focused = next;
     else hovered = next;
     if (!(ANIM_HOVER || RM)) return;
-    const selector = ANIM_HOVER ? ".card" : ".fmt-video .thumb";
+    const selector = ANIM_HOVER ? '.card' : '.fmt-video .thumb';
     if (previous?.closest(selector) === next?.closest(selector)) return;
     if (next?.closest(selector)) focusLast = focus;
     allocate();
 }
-grid.addEventListener("mouseover", (e: MouseEvent) => handlePreviewBoundary(e.target, false));
-grid.addEventListener("mouseout", (e: MouseEvent) => handlePreviewBoundary(e.relatedTarget, false));
-grid.addEventListener("focusin", (e: FocusEvent) => handlePreviewBoundary(e.target, true));
-grid.addEventListener("focusout", (e: FocusEvent) => handlePreviewBoundary(e.relatedTarget, true));
+grid.addEventListener('mouseover', (e: MouseEvent) => handlePreviewBoundary(e.target, false));
+grid.addEventListener('mouseout', (e: MouseEvent) => handlePreviewBoundary(e.relatedTarget, false));
+grid.addEventListener('focusin', (e: FocusEvent) => handlePreviewBoundary(e.target, true));
+grid.addEventListener('focusout', (e: FocusEvent) => handlePreviewBoundary(e.relatedTarget, true));
 
 let allocRaf: number | null = null;
 function scheduleAllocate(): void {
@@ -228,7 +228,7 @@ function allocate(): void {
         if (!ANIM_ALL && seen.length > ANIM_BUDGET) {
             seen.sort((a, b) => a[0] - b[0]).length = ANIM_BUDGET;
         }
-        live = seen.map((p) => p[1]);
+        live = seen.map(p => p[1]);
     }
     const keep = new Set(live);
     for (const n of [...playing]) if (!keep.has(n)) showStill(n);
@@ -259,7 +259,7 @@ function setPlaying(v: HTMLVideoElement, on: boolean): void {
 /** Hold every mounted card on frame 0. Costs no request: the still is the
  *  same immutable-cached URL the card was built with. */
 function freezeAll(): void {
-    grid.querySelectorAll<HTMLVideoElement>("video[data-play]").forEach((v) => {
+    grid.querySelectorAll<HTMLVideoElement>('video[data-play]').forEach(v => {
         setPlaying(v, false);
         if (document.hidden || !ANIM_ON) attachVideo(v, false);
     });
@@ -267,11 +267,11 @@ function freezeAll(): void {
     for (const img of [...playing]) showStill(img);
 }
 
-window.addEventListener("blur", () => {
+window.addEventListener('blur', () => {
     windowBlurred = true;
     freezeAll();
 });
-window.addEventListener("focus", () => {
+window.addEventListener('focus', () => {
     windowBlurred = false;
     if (!document.hidden) applyAnim();
 });
@@ -280,7 +280,7 @@ window.addEventListener("focus", () => {
 // animation kept decoding for a page nobody was looking at. The browser
 // throttles rAF for a hidden tab but not image animation, so this has to be
 // explicit. Coming back re-evaluates visibility rather than assuming.
-document.addEventListener("visibilitychange", () => {
+document.addEventListener('visibilitychange', () => {
     if (document.hidden) freezeAll();
     else applyAnim();
 });
@@ -295,23 +295,23 @@ let scrollThaw: ReturnType<typeof setTimeout> | null = null;
 let movingTimer: ReturnType<typeof setTimeout> | null = null;
 let dragging = false;
 function markMoving(): void {
-    document.body.classList.add("moving");
+    document.body.classList.add('moving');
     if (movingTimer !== null) clearTimeout(movingTimer);
     movingTimer = setTimeout(() => {
         movingTimer = null;
         if (!dragging) {
-            document.body.classList.remove("moving");
+            document.body.classList.remove('moving');
             if (scrollThaw === null && ANIM_ON) applyAnim();
         }
     }, 180);
 }
-document.addEventListener("dragstart", (e: DragEvent) => {
+document.addEventListener('dragstart', (e: DragEvent) => {
     if (e.defaultPrevented) return;
     dragging = true;
-    document.body.classList.add("moving");
+    document.body.classList.add('moving');
     freezeAll();
 });
-for (const type of ["dragend", "drop"] as const) {
+for (const type of ['dragend', 'drop'] as const) {
     document.addEventListener(
         type,
         () => {
@@ -325,7 +325,7 @@ for (const type of ["dragend", "drop"] as const) {
 }
 
 addEventListener(
-    "scroll",
+    'scroll',
     () => {
         scheduleRender();
         markMoving();
@@ -346,20 +346,20 @@ addEventListener(
 // Master switch. Off = every card holds frame 0 and nothing decodes at all,
 // which is the lightest the grid can be; the observer stops swapping so it
 // cannot undo the freeze behind your back.
-let ANIM_ON = prefs.get("animOn", "1") !== "0";
-rmQuery.addEventListener("change", (e: MediaQueryListEvent) => {
+let ANIM_ON = prefs.get('animOn', '1') !== '0';
+rmQuery.addEventListener('change', (e: MediaQueryListEvent) => {
     RM = e.matches;
     applyAnim();
 });
 
 function applyAnim(): void {
-    const btn = requireEl("anim");
-    btn.setAttribute("aria-pressed", ANIM_ON ? "true" : "false");
-    requireEl("animLabel").textContent = "Animation: " + (ANIM_ON ? "On" : "Off");
+    const btn = requireEl('anim');
+    btn.setAttribute('aria-pressed', ANIM_ON ? 'true' : 'false');
+    requireEl('animLabel').textContent = 'Animation: ' + (ANIM_ON ? 'On' : 'Off');
     // Same predicate as the observer, so a thaw that arrives while the tab is
     // hidden cannot reach a different answer from the callback beside it.
     const may = mayAnimate(true);
-    grid.querySelectorAll<HTMLVideoElement>("video[data-play]").forEach((n) => {
+    grid.querySelectorAll<HTMLVideoElement>('video[data-play]').forEach(n => {
         if (!may) {
             setPlaying(n, false);
             if (!ANIM_ON || document.hidden || (ANIM_HOVER && n !== previewVideo))
@@ -373,43 +373,43 @@ function applyAnim(): void {
     });
     if (!may) allocate();
     else if (animIO) scheduleAllocate();
-    else grid.querySelectorAll<HTMLImageElement>("img[data-anim]").forEach(showMotion); // no observer: all
+    else grid.querySelectorAll<HTMLImageElement>('img[data-anim]').forEach(showMotion); // no observer: all
 }
 
 function paintAnimAll(): void {
-    requireEl("animAll").setAttribute("aria-pressed", ANIM_ALL ? "true" : "false");
-    requireEl("animAllLabel").textContent = "All visible: " + (ANIM_ALL ? "On" : "Off");
+    requireEl('animAll').setAttribute('aria-pressed', ANIM_ALL ? 'true' : 'false');
+    requireEl('animAllLabel').textContent = 'All visible: ' + (ANIM_ALL ? 'On' : 'Off');
 }
 function setAnimAll(on: boolean): void {
     ANIM_ALL = Boolean(on);
-    prefs.set("animAll", ANIM_ALL ? "1" : "0");
+    prefs.set('animAll', ANIM_ALL ? '1' : '0');
     paintAnimAll();
     scheduleAllocate();
 }
-requireEl("animAll").onclick = () => {
+requireEl('animAll').onclick = () => {
     remember();
     setAnimAll(!ANIM_ALL);
 };
 paintAnimAll();
 
 function paintAnimHover(): void {
-    requireEl("animHover").setAttribute("aria-pressed", String(ANIM_HOVER));
-    requireEl("animHoverLabel").textContent = "Hover only: " + (ANIM_HOVER ? "On" : "Off");
-    requireEl<HTMLButtonElement>("animAll").disabled = ANIM_HOVER;
+    requireEl('animHover').setAttribute('aria-pressed', String(ANIM_HOVER));
+    requireEl('animHoverLabel').textContent = 'Hover only: ' + (ANIM_HOVER ? 'On' : 'Off');
+    requireEl<HTMLButtonElement>('animAll').disabled = ANIM_HOVER;
 }
 function setAnimHover(on: boolean): void {
     ANIM_HOVER = Boolean(on);
-    prefs.set("animHover", ANIM_HOVER ? "1" : "0");
+    prefs.set('animHover', ANIM_HOVER ? '1' : '0');
     paintAnimHover();
-    for (const n of grid.querySelectorAll("img[data-anim],video[data-play]")) {
-        const thumb = n.closest(".thumb");
+    for (const n of grid.querySelectorAll('img[data-anim],video[data-play]')) {
+        const thumb = n.closest('.thumb');
         if (!thumb) continue;
-        if (ANIM_HOVER) thumb.setAttribute("tabindex", "0");
-        else thumb.removeAttribute("tabindex");
+        if (ANIM_HOVER) thumb.setAttribute('tabindex', '0');
+        else thumb.removeAttribute('tabindex');
     }
     applyAnim();
 }
-requireEl("animHover").onclick = () => {
+requireEl('animHover').onclick = () => {
     remember();
     setAnimHover(!ANIM_HOVER);
 };
@@ -419,11 +419,11 @@ paintAnimHover();
 // animated previews. Changing it rebuilds the mounted video cards, because the
 // element type itself changes -- but never under a drag, which holds references
 // to the cards it is carrying; that rebuild waits for the drag to end.
-let VIDEO_REAL = prefs.get("videoReal", "0") === "1";
+let VIDEO_REAL = prefs.get('videoReal', '0') === '1';
 let videoRebuildPending = false;
 function paintVideoReal(): void {
-    requireEl("videoReal").setAttribute("aria-pressed", VIDEO_REAL ? "true" : "false");
-    requireEl("videoRealLabel").textContent = "Real video: " + (VIDEO_REAL ? "On" : "Off");
+    requireEl('videoReal').setAttribute('aria-pressed', VIDEO_REAL ? 'true' : 'false');
+    requireEl('videoRealLabel').textContent = 'Real video: ' + (VIDEO_REAL ? 'On' : 'Off');
 }
 function rebuildVideoCards(): void {
     if (dragKey !== null) {
@@ -431,17 +431,17 @@ function rebuildVideoCards(): void {
         return;
     }
     videoRebuildPending = false;
-    for (const c of [...cards.values()]) if (c.classList.contains("fmt-video")) unmountCard(c);
+    for (const c of [...cards.values()]) if (c.classList.contains('fmt-video')) unmountCard(c);
     relayout();
 }
 function setVideoReal(on: boolean): void {
     const changed = VIDEO_REAL !== Boolean(on);
     VIDEO_REAL = Boolean(on);
-    prefs.set("videoReal", VIDEO_REAL ? "1" : "0");
+    prefs.set('videoReal', VIDEO_REAL ? '1' : '0');
     paintVideoReal();
     if (changed) rebuildVideoCards();
 }
-requireEl("videoReal").onclick = () => {
+requireEl('videoReal').onclick = () => {
     remember();
     setVideoReal(!VIDEO_REAL);
 };

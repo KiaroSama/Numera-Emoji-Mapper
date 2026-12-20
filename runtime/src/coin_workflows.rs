@@ -259,6 +259,11 @@ async fn owned(
             .env_clear()
             .envs(&launch.environment)
             .stdin(Stdio::null());
+        if !launch.environment.contains_key("LLVM_PROFILE_FILE")
+            && let Ok(profile) = std::env::var("LLVM_PROFILE_FILE")
+        {
+            command.env("LLVM_PROFILE_FILE", profile);
+        }
         if let Some(path) = append {
             crate::tooling_environment::reject_links(path, "Linked coin workflow log")?;
             let file = std::fs::OpenOptions::new()

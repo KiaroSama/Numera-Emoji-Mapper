@@ -38,18 +38,18 @@ function aimAt(j, slot = undefined) {
     }
     updateDragTarget();
 }
-const dragTarget = requireEl("dragTarget");
+const dragTarget = requireEl('dragTarget');
 function updateDragTarget() {
-    let label = "Drop -> Unstamped";
-    if (typeof aimedPack === "number") {
+    let label = 'Drop -> Unstamped';
+    if (typeof aimedPack === 'number') {
         const pack = aimedPack;
         const keys = holdDragKeys ?? carried;
         // Count inferred members and the logo in the same proposed layout as canUnhold.
-        const items = ITEMS.map((it) => keys.has(it.key) && !it.isLogo && (it.included || holdDragKeys?.has(it.key))
+        const items = ITEMS.map(it => keys.has(it.key) && !it.isLogo && (it.included || holdDragKeys?.has(it.key))
             ? { ...it, pack, included: true }
             : it);
         const used = (countsByPack(items).get(pack) ?? 0) +
-            Number(items.some((it) => it.isLogo && (it.pack == null || it.pack === pack)));
+            Number(items.some(it => it.isLogo && (it.pack == null || it.pack === pack)));
         label = `Drop -> Pack ${pack} (${used}/${PER_SET})`;
     }
     if (dragTarget.textContent !== label)
@@ -57,17 +57,17 @@ function updateDragTarget() {
     dragTarget.hidden = false;
 }
 function clearDragTarget() {
-    dragTarget.textContent = "";
+    dragTarget.textContent = '';
     dragTarget.hidden = true;
 }
-grid.addEventListener("dragstart", (e) => {
-    const card = e.target instanceof Element ? e.target.closest(".card") : null;
+grid.addEventListener('dragstart', (e) => {
+    const card = e.target instanceof Element ? e.target.closest('.card') : null;
     if (!card || filtersActive()) {
         e.preventDefault();
         return;
     }
     const key = card.dataset.key;
-    const it = key ? ITEMS.find((x) => x.key === key) : undefined;
+    const it = key ? ITEMS.find(x => x.key === key) : undefined;
     if (!key || !it || it.isLogo) {
         e.preventDefault();
         return;
@@ -79,30 +79,30 @@ grid.addEventListener("dragstart", (e) => {
     // the single-card gesture that has always been here, untouched.
     carried.clear();
     const keys = selMode && picked.has(dragKey)
-        ? ITEMS.filter((x) => picked.has(x.key) && !x.isLogo).map((x) => x.key)
+        ? ITEMS.filter(x => picked.has(x.key) && !x.isLogo).map(x => x.key)
         : [dragKey];
     for (const k of keys) {
         carried.add(k);
         const n = cards.get(k);
         if (n)
-            n.classList.add("drag");
+            n.classList.add('drag');
     }
     if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.effectAllowed = 'move';
         try {
-            e.dataTransfer.setData("text/plain", dragKey);
+            e.dataTransfer.setData('text/plain', dragKey);
         }
         catch { }
     }
 });
-grid.addEventListener("dragover", (e) => {
+grid.addEventListener('dragover', (e) => {
     if (dragKey === null)
         return;
     e.preventDefault();
     if (e.dataTransfer)
-        e.dataTransfer.dropEffect = "move";
+        e.dataTransfer.dropEffect = 'move';
     const target = e.target instanceof Element ? e.target : null;
-    const sep = target?.closest(".packsep");
+    const sep = target?.closest('.packsep');
     if (sep && sep.dataset.at) {
         const at = Number(sep.dataset.at);
         if (Number.isSafeInteger(at) && at >= 0 && at < ITEMS.length) {
@@ -110,11 +110,11 @@ grid.addEventListener("dragover", (e) => {
         }
         return;
     }
-    const card = target?.closest(".card") ?? null;
+    const card = target?.closest('.card') ?? null;
     const key = card?.dataset.key;
     if (!card || !key || carried.has(key))
         return; // over a card being carried
-    const j = ITEMS.findIndex((x) => x.key === key);
+    const j = ITEMS.findIndex(x => x.key === key);
     if (j < 0)
         return;
     if (ITEMS[j].isLogo) {
@@ -132,7 +132,8 @@ grid.addEventListener("dragover", (e) => {
     // The pack comes from the card the pointer is ON, the position from which
     // half of it. Read it BEFORE the move, while the list still says where this
     // card sits.
-    aimAt(j, e.clientX > r.left + r.width / 2 ? j + 1 : j);
+    // oxfmt-ignore
+    aimAt(j, (e.clientX > r.left + r.width / 2) ? j + 1 : j);
 });
 /** Put the carried run in front of the item now at `slot`, keeping its own
  *  internal order however far it travels. No-op when it is already there. */
@@ -157,7 +158,7 @@ function moveCarried(slot) {
     ITEMS.push(...next);
     relayout();
 }
-grid.addEventListener("drop", (e) => {
+grid.addEventListener('drop', (e) => {
     if (dragKey === null)
         return;
     e.preventDefault();
@@ -169,22 +170,22 @@ grid.addEventListener("drop", (e) => {
     commitDrag();
     endDrag(true);
 });
-grid.addEventListener("dragend", () => endDrag(false));
+grid.addEventListener('dragend', () => endDrag(false));
 /** Keep what the drag left in ITEMS: record where it started, save. */
 function commitDrag() {
     if (!dragSnap)
         return;
-    const order = ITEMS.map((x) => x.key);
+    const order = ITEMS.map(x => x.key);
     // Pack stamps count as a change too. Comparing the order alone meant a drop
     // that carried a card ACROSS a pack boundary without reordering anything left
     // no history entry, so the owner could not undo it.
-    const packs = JSON.stringify(ITEMS.filter((x) => x.pack != null).map((x) => [x.key, x.pack]));
+    const packs = JSON.stringify(ITEMS.filter(x => x.pack != null).map(x => [x.key, x.pack]));
     if (order.every((k, i) => k === dragSnap?.order[i]) &&
-        selSig(ITEMS.filter((x) => x.included).map((x) => x.key)) === selSig(dragSnap.included) &&
+        selSig(ITEMS.filter(x => x.included).map(x => x.key)) === selSig(dragSnap.included) &&
         packs === JSON.stringify(dragSnap.packs))
         return;
     remember(dragSnap);
-    logUI("reorder", { count: carried.size });
+    logUI('reorder', { count: carried.size });
     saveOrder();
 }
 function endDrag(committed) {
@@ -196,7 +197,7 @@ function endDrag(committed) {
     for (const k of carried) {
         const n = cards.get(k);
         if (n)
-            n.classList.remove("drag");
+            n.classList.remove('drag');
     }
     carried.clear();
     dragKey = null;
@@ -300,7 +301,7 @@ function anchorPackLogos() {
     const packsWithIncluded = new Set();
     for (const it of ITEMS) {
         if (it.isLogo) {
-            if (typeof it.pack === "number" && it.pack > 0) {
+            if (typeof it.pack === 'number' && it.pack > 0) {
                 const list = numbered.get(it.pack) ?? [];
                 list.push(it);
                 numbered.set(it.pack, list);
@@ -310,7 +311,7 @@ function anchorPackLogos() {
             }
         }
         else {
-            if (it.included && typeof it.pack === "number" && it.pack > 0) {
+            if (it.included && typeof it.pack === 'number' && it.pack > 0) {
                 packsWithIncluded.add(it.pack);
             }
             nonLogos.push(it);
@@ -318,7 +319,7 @@ function anchorPackLogos() {
     }
     const out = [...unassigned];
     for (const it of nonLogos) {
-        if (typeof it.pack === "number" && it.pack > 0 && numbered.has(it.pack)) {
+        if (typeof it.pack === 'number' && it.pack > 0 && numbered.has(it.pack)) {
             if (it.included || !packsWithIncluded.has(it.pack)) {
                 const logos = numbered.get(it.pack);
                 if (logos)
@@ -338,12 +339,12 @@ function acceptDrop() {
     const keys = [...(holdDragKeys ?? carried)];
     if (!canUnhold(keys, true))
         return false;
-    const byKey = new Map(ITEMS.map((it) => [it.key, it]));
+    const byKey = new Map(ITEMS.map(it => [it.key, it]));
     for (const k of keys) {
         const it = byKey.get(k);
         if (!it || it.isLogo || (!it.included && !holdDragKeys?.has(k)))
             continue;
-        if (typeof aimedPack === "number") {
+        if (typeof aimedPack === 'number') {
             if (it.pack !== aimedPack)
                 it.pack = aimedPack;
         }
@@ -352,7 +353,7 @@ function acceptDrop() {
     }
     if (holdDragKeys) {
         for (const k of holdDragKeys) {
-            const item = ITEMS.find((x) => x.key === k);
+            const item = ITEMS.find(x => x.key === k);
             if (item)
                 setIncluded(item, true);
         }
@@ -367,20 +368,20 @@ function acceptDrop() {
 // On the DOCUMENT, not the grid. Grid events bubble here anyway, and at the top
 // of the window the pointer is over the sticky header -- where the grid's own
 // handler never fires, which is exactly when scrolling up is wanted.
-document.addEventListener("dragover", (e) => {
+document.addEventListener('dragover', (e) => {
     if (dragKey === null)
         return;
     e.preventDefault();
-    if (!(e.target instanceof Element) || !e.target.closest("#grid"))
+    if (!(e.target instanceof Element) || !e.target.closest('#grid'))
         clearDragTarget();
     edgeScroll(e.clientY);
 });
-document.addEventListener("dragend", () => endDrag(false));
+document.addEventListener('dragend', () => endDrag(false));
 // A drop anywhere outside the grid: cancel rather than reorder by guesswork.
-document.addEventListener("drop", (e) => {
+document.addEventListener('drop', (e) => {
     if (dragKey === null)
         return;
     e.preventDefault();
-    if (!(e.target instanceof Element) || !e.target.closest("#grid"))
+    if (!(e.target instanceof Element) || !e.target.closest('#grid'))
         endDrag(false);
 });

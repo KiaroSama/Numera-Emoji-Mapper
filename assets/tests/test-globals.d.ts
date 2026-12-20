@@ -1,5 +1,5 @@
 // Ambient module and browser-page globals for strict Playwright/Node TypeScript tests.
-declare module "pngjs" {
+declare module 'pngjs' {
     export class PNG {
         readonly width: number;
         readonly height: number;
@@ -53,7 +53,7 @@ interface AnchorSummary {
 
 interface TestPanelItem {
     key: string;
-    fmt: "static" | "animated" | "video";
+    fmt: 'static' | 'animated' | 'video';
     included: boolean;
     isLogo?: boolean;
     label?: string;

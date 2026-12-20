@@ -9,10 +9,10 @@ declare const HIDDEN: number;
 declare const STALE: string;
 declare const PER_SET: number;
 
-type MediaFormat = "static" | "animated" | "video";
-type Backdrop = "checker" | "light" | "dark" | "gray";
+type MediaFormat = 'static' | 'animated' | 'video';
+type Backdrop = 'checker' | 'light' | 'dark' | 'gray';
 type PackRef = number | `new:${number}` | null;
-type FilterField = "format" | "status";
+type FilterField = 'format' | 'status';
 
 interface PanelItem {
     key: string;

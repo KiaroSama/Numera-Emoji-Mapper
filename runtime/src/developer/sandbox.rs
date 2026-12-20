@@ -147,6 +147,11 @@ pub(super) fn sandbox(
                 std::fs::File::create(directory.join("stderr"))
                     .map_err(|error| error.to_string())?,
             );
+        if !launch.environment.contains_key("LLVM_PROFILE_FILE")
+            && let Ok(profile) = std::env::var("LLVM_PROFILE_FILE")
+        {
+            command.env("LLVM_PROFILE_FILE", profile);
+        }
         for key in [
             "NUMERA_SANDBOX_LEASE_FD",
             "NUMERA_SANDBOX_PARENT_PID",
