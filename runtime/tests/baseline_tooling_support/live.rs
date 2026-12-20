@@ -373,6 +373,13 @@ pub fn active_clone(root: &Root) -> PathBuf {
 }
 impl Drop for Live {
     fn drop(&mut self) {
+        #[cfg(unix)]
+        if self.owner.interrupt().is_ok() {
+            let _ = executor().block_on(
+                self.owner
+                    .wait(Duration::from_secs(3), Duration::from_secs(3)),
+            );
+        }
         if let Err(error) = self.owner.finish() {
             if std::thread::panicking() {
                 eprintln!("panel custody unresolved; fixture retained: {error}");
