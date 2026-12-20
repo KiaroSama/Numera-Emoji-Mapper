@@ -235,6 +235,9 @@ fn installed_native_application_ingests_and_saves_panel_without_a_language_runti
         ("PYTHONHOME".into(), "unavailable-interpreter".into()),
         ("PYO3_PYTHON".into(), "unavailable-interpreter".into()),
     ]);
+    if let Ok(profile) = std::env::var("LLVM_PROFILE_FILE") {
+        environment.insert("LLVM_PROFILE_FILE".into(), profile);
+    }
     if cfg!(windows) {
         for key in ["SystemRoot", "WINDIR", "SYSTEMDRIVE"] {
             if let Ok(value) = std::env::var(key) {

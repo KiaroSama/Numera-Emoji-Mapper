@@ -94,3 +94,33 @@ test("landmarks, skip link, live regions, logo label, and responsive layout hold
     });
     expect(touchOk).toBe(true);
 });
+
+test("numbered pack logos stay anchored before their own pack across drop and undo", async ({
+    panel,
+}) => {
+    const page = await panel.open(synth(4, { packs: [1, 1, 2, 2] }));
+    const order = await page.evaluate(() => {
+        const items = [
+            { ...ITEMS[0], key: "__logo_pack_1__", isLogo: true, pack: 1, included: true },
+            { ...ITEMS[0], key: "p1_a", isLogo: false, pack: 1, included: true },
+            { ...ITEMS[1], key: "__logo_pack_2__", isLogo: true, pack: 2, included: true },
+            { ...ITEMS[2], key: "p2_a", isLogo: false, pack: 2, included: true },
+            { ...ITEMS[3], key: "p2_b", isLogo: false, pack: 2, included: true },
+        ];
+        ITEMS.splice(0, ITEMS.length, ...items);
+        relayout();
+        remember();
+        carried.clear();
+        carried.add("p2_a");
+        aimedPack = 1;
+        acceptDrop();
+        carried.clear();
+        return ITEMS.map((x) => x.key);
+    });
+    expect(order).toEqual(["__logo_pack_1__", "p1_a", "p2_a", "__logo_pack_2__", "p2_b"]);
+    const undone = await page.evaluate(() => {
+        undo();
+        return ITEMS.map((x) => x.key);
+    });
+    expect(undone).toEqual(["__logo_pack_1__", "p1_a", "__logo_pack_2__", "p2_a", "p2_b"]);
+});

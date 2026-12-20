@@ -19,6 +19,9 @@ pub fn install(project: &Path, root: &Path) -> (PathBuf, BTreeMap<String, String
     let binary = root.join(format!("numera-emoji{}", std::env::consts::EXE_SUFFIX));
     std::fs::copy(env!("CARGO_BIN_EXE_numera-emoji"), &binary).unwrap();
     let environment = crate::test_environment();
-    let environment = rt::tooling_environment::environment(&root, &environment, false).unwrap();
+    let mut environment = rt::tooling_environment::environment(&root, &environment, false).unwrap();
+    if let Ok(profile) = std::env::var("LLVM_PROFILE_FILE") {
+        environment.insert("LLVM_PROFILE_FILE".into(), profile);
+    }
     (binary, environment)
 }

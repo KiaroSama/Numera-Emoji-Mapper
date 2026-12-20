@@ -1000,36 +1000,3 @@ test("test_panel_curation.APickedCardWearsAMovingRing.test_a_picked_held_card_ca
     await expect(page.locator("#holdCards .hcard.picked")).toHaveCount(1);
     assert.deepEqual((await ring(panel, page, ".hcard.picked"))?.anim, "pickspin");
 });
-
-test("numbered pack logos stay anchored before their own pack across drop and undo", async ({
-    panel,
-}) => {
-    const page = await open(panel, synth(4, { packs: [1, 1, 2, 2] }));
-    const order = await page.evaluate(() => {
-        const k = (id: string) => ITEMS.find((x) => x.key === id);
-        const items = [
-            { ...ITEMS[0], key: "__logo_pack_1__", isLogo: true, pack: 1, included: true },
-            { ...ITEMS[0], key: "p1_a", isLogo: false, pack: 1, included: true },
-            { ...ITEMS[1], key: "__logo_pack_2__", isLogo: true, pack: 2, included: true },
-            { ...ITEMS[2], key: "p2_a", isLogo: false, pack: 2, included: true },
-            { ...ITEMS[3], key: "p2_b", isLogo: false, pack: 2, included: true },
-        ];
-        void k;
-        ITEMS.splice(0, ITEMS.length, ...items);
-        relayout();
-        remember();
-        // Simulate moving p2_a into pack 1 while p2_a sits between __logo_pack_2__ and p2_b
-        carried.clear();
-        carried.add("p2_a");
-        aimedPack = 1;
-        acceptDrop();
-        carried.clear();
-        return ITEMS.map((x) => x.key);
-    });
-    assert.deepEqual(order, ["__logo_pack_1__", "p1_a", "p2_a", "__logo_pack_2__", "p2_b"]);
-    const undone = await page.evaluate(() => {
-        undo();
-        return ITEMS.map((x) => x.key);
-    });
-    assert.deepEqual(undone, ["__logo_pack_1__", "p1_a", "__logo_pack_2__", "p2_a", "p2_b"]);
-});

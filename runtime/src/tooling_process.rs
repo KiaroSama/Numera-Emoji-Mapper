@@ -186,6 +186,11 @@ async fn capture_owned(
         .stdin(input)
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr));
+    if !environment.contains_key("LLVM_PROFILE_FILE")
+        && let Ok(profile) = std::env::var("LLVM_PROFILE_FILE")
+    {
+        command.env("LLVM_PROFILE_FILE", profile);
+    }
     let mut owner = match spawn(&mut command, owner_directory) {
         Ok(owner) => owner,
         Err(error) => {
