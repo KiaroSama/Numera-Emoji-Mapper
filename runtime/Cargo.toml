@@ -29,7 +29,7 @@ path = "src/worker_admin_main.rs"
 [dependencies]
 tempfile = "=3.27.0"
 serde_json = { version = "=1.0.157", features = ["preserve_order", "arbitrary_precision"] }
-rusqlite = { version = "=0.43.0", features = ["bundled", "backup"] }
+rusqlite = { version = "=0.44.0", features = ["bundled", "backup"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 csv = "=1.4.0"
 base64 = "=0.23.1"
