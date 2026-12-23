@@ -8,56 +8,39 @@
    fonts.googleapis.com blocks first paint until it times out. */
 :root{
   color-scheme:dark;
-  --bg:#06080d; --panel:#0c111b; --panel2:#11182633; --line:#1e2a3a;
-  --txt:#e6eef8; --muted:#8aa0b8; --neon:#22d3ee; --neon2:#38bdf8; --bad:#f43f5e;
+  --bg:#070b12; --panel:#0e141f; --panel2:#131b29; --line:#233042; --line2:#33455e;
+  --txt:#ecf2f9; --muted:#9eb3ca; --neon:#22d3ee; --neon2:#38bdf8; --bad:#f43f5e;
 }
 *{box-sizing:border-box}
 .skip-link{position:fixed;left:12px;top:-80px;z-index:20;background:var(--neon);
   color:#021016;font-weight:700;padding:10px 14px;border-radius:10px;text-decoration:none}
 .skip-link:focus-visible{top:12px;outline:2px solid #fff;outline-offset:2px}
 main:focus{outline:none}
-body{margin:0;background:radial-gradient(1200px 800px at 70% -10%,#0b1a2b 0%,var(--bg) 60%);
-  color:var(--txt);font-family:Inter,system-ui,Segoe UI,Roboto,sans-serif}
-/* Reserve the title and Save widths; the expanding toolbar wraps in its own
-   column instead of covering the title when more controls are added. */
+body{margin:0;background:var(--bg);
+  color:var(--txt);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+/* Reserve title and Save widths; opaque header avoids per-frame backdrop blur. */
 header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;
   position:sticky;top:0;z-index:5;
-  /* Opaque instead of translucent+blurred. backdrop-filter re-reads and blurs
-     everything behind the header on EVERY scroll frame, across its full width;
-     with a grid of cards scrolling under it that was the largest per-frame
-     cost left once the card shadows were gone. Opaque needs no blur. */
-  background:linear-gradient(180deg,#0a0f1a,#0b1120);border-bottom:1px solid var(--line);
-  padding:10px 18px;gap:10px;align-items:center}
-.brand{border-radius:8px;flex:none;filter:drop-shadow(0 0 8px #22d3ee55)}
-h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.3px;white-space:nowrap;
-  text-shadow:0 0 12px #22d3ee66}
+  background:#0a101b;border-bottom:1px solid var(--line);
+  padding:10px 18px;gap:10px 12px;align-items:center}
+.brand{border-radius:8px;flex:none}
+h1{font-size:17px;margin:0;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
 h1 .dot{color:var(--neon)}
-/* The count line spans the whole header on its own row. It used to share the
-   left column with the title, and once the middle group grew to thirteen
-   controls that column was squeezed to a sliver and the line wrapped into a
-   twelve-row tower. A full-width row cannot be squeezed by anything. */
-.status{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center;
-  color:var(--muted);font-size:13px;margin-top:-2px;font-variant-numeric:tabular-nums}
-.count b{color:var(--neon2)}
+.status{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;
+  color:var(--muted);font-size:13px;margin-top:0;font-variant-numeric:tabular-nums;
+  padding-top:4px;border-top:1px solid #162030}
+.count b{color:var(--txt);font-weight:700}
+#playingCount{color:#4ade80}
 .drag-target{color:var(--neon);font-weight:600}
-/* Everything except Save selection sits together in the middle; Save stays
-   alone on the right, where a button that writes belongs. */
-.hleft{display:flex;align-items:center;gap:12px;min-width:0}
+.hleft{display:flex;align-items:center;gap:10px;min-width:0}
 .hright{display:flex;justify-content:flex-end}
-/* The hint is the first thing that may go: it is a reminder, not a control. */
-.hint{color:#8aa0b8}
-/* Not a toast: "your selection cannot be one pack" must stay on screen. */
+.hint{color:var(--muted)}
 .warn{color:#fbbf24;font-weight:600}
 @media (max-width:1500px){ .hint{display:none} }
-.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}
-.actions .sep{width:1px;height:20px;background:var(--line);margin:0 2px}
-/* One accent per control, so the header is scannable instead of seven
-   identical grey pills. Two variables each: the text colour and a darkened
-   border of the same hue, because a border cannot be dimmed with opacity
-   without taking the label with it. */
-.actions button{color:var(--btn);border-color:var(--btnLine)}
-.actions button:hover{border-color:var(--btn);
-  box-shadow:0 0 0 1px var(--btnLine),0 0 12px var(--btnLine)}
+.actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center}
+.actions .sep{width:1px;height:20px;background:var(--line2);margin:0 3px}
+.actions button{color:var(--btn);border-color:var(--btnLine);background:#101826}
+.actions button:hover{border-color:var(--btn);background:#152033;box-shadow:none}
 #undo,#redo,#resetAll,#importDraft{--btn:#cbd5e1;--btnLine:#3a4657}
 #all       {--btn:#4ade80;--btnLine:#1d5133}
 #none      {--btn:#fb7185;--btnLine:#5c2330}
@@ -85,12 +68,12 @@ button:disabled:hover{border-color:var(--line);box-shadow:none}
 /* Explicit line-height: the undo/redo arrow glyphs have a taller line box
    than plain text, which made those two buttons 42px against everything
    else's 40px and knocked the row out of alignment. */
-button{font:inherit;line-height:1.25;cursor:pointer;border-radius:10px;border:1px solid var(--line);
-  background:#0e1626;color:var(--txt);padding:9px 14px;transition:all .18s ease}
-button:hover{border-color:var(--neon);box-shadow:0 0 0 1px #22d3ee55,0 0 14px #22d3ee33}
-button.primary{background:linear-gradient(180deg,#0ea5b7,#0b7c8b);border-color:#22d3ee;
+button{font:inherit;font-size:13px;line-height:1.25;cursor:pointer;border-radius:8px;border:1px solid var(--line2);
+  background:#101826;color:var(--txt);padding:8px 12px;transition:border-color .15s ease,background-color .15s ease}
+button:hover{border-color:var(--neon2);background:#152033}
+button.primary{background:#0891b2;border-color:#22d3ee;
   color:#021016;font-weight:700;text-shadow:none}
-button.primary:hover{box-shadow:0 0 18px #22d3ee88}
+button.primary:hover{background:#22d3ee;box-shadow:none}
 /* Unsaved selection edits. The button is the honest place for it: selection
    persists only when Save is pressed, so "there is something to press it for"
    belongs on the control, not in the failure banner. */
@@ -301,7 +284,7 @@ body.compact .glyph,body.compact .lbl,body.compact .sub{display:none}
   align-items:center;gap:12px}
 #alert.show{display:flex;flex-wrap:wrap}
 /* The focus ring marks the card that receives keyboard commands. */
-.card:focus-visible,#filterSearch:focus-visible{outline:2px solid var(--neon2);outline-offset:2px}
+.card:focus-visible,.hcard:focus-visible,#filterSearch:focus-visible,#filters button:focus-visible,#holding button:focus-visible{outline:2px solid var(--neon2);outline-offset:2px}
 #filters{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
 @media (max-width:700px){
   header{position:static;grid-template-columns:minmax(0,1fr) auto;padding:10px}
@@ -357,14 +340,15 @@ body.compact .glyph,body.compact .lbl,body.compact .sub{display:none}
     <button type="button" id="bg" title="Switch preview backdrop so black / hollow / faint emoji are visible">Backdrop: Checker</button>
     <button type="button" id="anim" class="switch" aria-pressed="true" title="Freeze every animation on their first frame. The lightest the panel gets -- nothing is decoding."><span class="knob" aria-hidden="true"></span><span id="animLabel">Animation: On</span></button>
     <button type="button" id="animHover" class="switch" aria-pressed="false" title="Keep every card still until you hover or focus it. Lightest interactive mode for sorting."><span class="knob" aria-hidden="true"></span><span id="animHoverLabel">Hover only: Off</span></button>
-    <button type="button" id="animAll" class="switch" aria-pressed="false" title="Animate every visible card instead of the 24 nearest the centre. Heavier."><span class="knob" aria-hidden="true"></span><span id="animAllLabel">All visible: Off</span></button>
+    <button type="button" id="animAll" class="switch" aria-pressed="true" title="Animate every visible card. Turn off to cap playback at the 24 nearest the centre."><span class="knob" aria-hidden="true"></span><span id="animAllLabel">All visible: On</span></button>
     <button type="button" id="videoReal" class="switch" aria-pressed="false" title="Play the original video files instead of light previews. Heavier."><span class="knob" aria-hidden="true"></span><span id="videoRealLabel">Real video: Off</span></button>
     <button type="button" id="selmode" class="switch" aria-pressed="false" title="Pick several emoji and move them together. Drag from a pick box to select a run; drag a picked card to carry the whole set."><span class="knob" aria-hidden="true"></span><span id="selLabel">Selection: Off</span></button>
     <button type="button" id="toHold" aria-keyshortcuts="h" title="Move every picked emoji to the holding area (excluded from the next publish, kept for later; H on a focused card)">&#8594; Hold (H)</button>
   </div>
   <div class="hright"><button type="button" id="save" class="primary">Save selection</button></div>
   <div class="status count"><b id="selCount">0</b>&nbsp;/ <span id="totCount">0</span> selected
-    <span class="hint">· click = toggle · drag = reorder · click the id = copy · Ctrl+wheel = zoom</span>
+    <span>· Playing: <b id="playingCount">0</b></span>
+    <span class="hint">· click = toggle · drag = reorder · click id = copy · Ctrl+wheel = zoom</span>
     <span id="hiddenNote" class="hint"></span>
     <span id="staleNote" class="warn"></span>
     <span id="capWarn" class="warn" style="display:none"></span>

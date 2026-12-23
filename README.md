@@ -7,7 +7,7 @@
 **Build Telegram premium custom-emoji packs from any collection of images.**
 
 [![CI status on main](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Emoji-Mapper/ci.yml?branch=main&event=push&style=flat-square&label=CI)](https://github.com/KiaroSama/Numera-Emoji-Mapper/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
-[![CI coverage](https://img.shields.io/endpoint?url=https://kiarosama.github.io/Numera-Emoji-Mapper/coverage-badge.json&style=flat-square)](https://github.com/KiaroSama/Numera-Emoji-Mapper/actions/workflows/coverage.yml?query=branch%3Amain+event%3Apush)
+[![coverage](https://img.shields.io/endpoint?url=https://kiarosama.github.io/Numera-Emoji-Mapper/coverage-badge.json&style=flat-square)](https://github.com/KiaroSama/Numera-Emoji-Mapper/actions/workflows/coverage.yml?query=branch%3Amain+event%3Apush)
 [![Gitleaks secret scan](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Emoji-Mapper/gitleaks.yml?branch=main&event=push&style=flat-square&label=Gitleaks)](https://github.com/KiaroSama/Numera-Emoji-Mapper/actions/workflows/gitleaks.yml?query=branch%3Amain+event%3Apush)
 [![GNU General Public License v3.0 or later](https://img.shields.io/github/license/KiaroSama/Numera-Emoji-Mapper?style=flat-square&color=2563eb)](LICENSE)
 [![Latest Git tag release](https://img.shields.io/github/v/tag/KiaroSama/Numera-Emoji-Mapper?style=flat-square&label=release&color=ea580c)](https://github.com/KiaroSama/Numera-Emoji-Mapper/tags)
@@ -34,8 +34,8 @@ It ships with two independent workflows that share the same engine:
 
 | | Workflow | Bot | Source | Purpose |
 |---|----------|-----|--------|---------|
-| <img src="assets/numera-coin-emoji-mapper-logo.png" alt="" width="42"> | **Crypto coins** | `TELEGRAM_BOT_TOKEN` | CoinGecko / CoinPaprika / CoinMarketCap logos | the original coin-logo packs |
 | <img src="assets/numera-emoji-mapper-logo.png" alt="" width="42"> | **General** | `GENERAL_BOT_TOKEN` (`@YourEmojiBot`) | any folder of images you provide | any non-coin emoji pack |
+| <img src="assets/numera-coin-emoji-mapper-logo.png" alt="" width="42"> | **Crypto coins** | `TELEGRAM_BOT_TOKEN` | CoinGecko / CoinPaprika / CoinMarketCap logos | the original coin-logo packs |
 
 The installed Rust commands `make-emoji-pngs` and `build-pack` power both;
 only the source folder and selected bot token differ. The Rust CLI, panel and

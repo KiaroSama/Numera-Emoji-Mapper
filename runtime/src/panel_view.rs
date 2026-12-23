@@ -129,6 +129,34 @@ pub fn similarity(items: &[Value]) -> Result<Vec<Value>> {
     Ok(out)
 }
 
+pub fn resolve_media_path(data_dir: &std::path::Path, raw: &str) -> Option<std::path::PathBuf> {
+    if raw.is_empty() || raw.contains('\0') {
+        return None;
+    }
+    let normalized = raw.replace('\\', "/");
+    let candidate = std::path::Path::new(&normalized);
+    if candidate.is_absolute() {
+        return Some(std::path::PathBuf::from(raw));
+    }
+    let mut clean = std::path::PathBuf::new();
+    for component in candidate.components() {
+        match component {
+            std::path::Component::CurDir => {}
+            std::path::Component::Normal(part) => clean.push(part),
+            std::path::Component::ParentDir
+            | std::path::Component::RootDir
+            | std::path::Component::Prefix(_) => return None,
+        }
+    }
+    if clean.as_os_str().is_empty() {
+        return None;
+    }
+    let base = data_dir.canonicalize().ok()?;
+    let joined = base.join(&clean);
+    let resolved = joined.canonicalize().ok()?;
+    (resolved.starts_with(&base) && resolved.is_file()).then_some(resolved)
+}
+
 pub fn build(request: Value) -> Result<Value> {
     let items = request
         .get("items")
@@ -209,4 +237,39 @@ pub fn build(request: Value) -> Result<Value> {
         view.push(card);
     }
     Ok(json!({"view":view,"by_key":paths,"hidden":hidden}))
+}
+
+#[cfg(test)]
+mod path_resolution_tests {
+    use super::resolve_media_path;
+
+    #[test]
+    fn resolves_relative_catalog_paths_and_blocks_traversal() {
+        let dir = tempfile::tempdir().unwrap();
+        let nested = dir.path().join("media").join("static");
+        std::fs::create_dir_all(&nested).unwrap();
+        let img = nested.join("sample.png");
+        std::fs::write(&img, b"png").unwrap();
+
+        let expected = img.canonicalize().unwrap();
+        assert_eq!(
+            resolve_media_path(dir.path(), r"media\static\sample.png"),
+            Some(expected.clone())
+        );
+        assert_eq!(
+            resolve_media_path(dir.path(), "./media/static/sample.png"),
+            Some(expected.clone())
+        );
+        assert_eq!(
+            resolve_media_path(dir.path(), &img.to_string_lossy()),
+            Some(img)
+        );
+        assert_eq!(resolve_media_path(dir.path(), "../escape.png"), None);
+        assert_eq!(
+            resolve_media_path(dir.path(), r"media\..\..\escape.png"),
+            None
+        );
+        assert_eq!(resolve_media_path(dir.path(), ""), None);
+        assert_eq!(resolve_media_path(dir.path(), "media\0bad.png"), None);
+    }
 }

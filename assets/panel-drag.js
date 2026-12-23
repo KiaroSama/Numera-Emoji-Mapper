@@ -114,7 +114,7 @@ grid.addEventListener('dragover', (e) => {
     const key = card?.dataset.key;
     if (!card || !key || carried.has(key))
         return; // over a card being carried
-    const j = ITEMS.findIndex(x => x.key === key);
+    const j = indexOfKey(key);
     if (j < 0)
         return;
     if (ITEMS[j].isLogo) {

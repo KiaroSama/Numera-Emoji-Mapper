@@ -2,20 +2,82 @@
 use crate::media_adapter::MediaCodec;
 use crate::media_native_adapter::NativeMediaAdapter;
 use sha2::{Digest, Sha256};
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{
-    Arc,
+    Arc, OnceLock,
     atomic::{AtomicU64, Ordering},
 };
 use tokio::sync::{Mutex, Semaphore};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
+const MEM_CACHE_MAX_BYTES: usize = 32 * 1024 * 1024;
+const MEM_CACHE_MAX_ENTRY: usize = 2 * 1024 * 1024;
+
+#[derive(Default)]
+struct MemCache {
+    bytes: usize,
+    entries: HashMap<PathBuf, (u64, u128, Arc<[u8]>)>,
+    order: VecDeque<PathBuf>,
+}
+
+fn mem_cache() -> &'static std::sync::Mutex<MemCache> {
+    static CACHE: OnceLock<std::sync::Mutex<MemCache>> = OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(MemCache::default()))
+}
+
+pub(crate) fn file_stamp(path: &Path) -> Option<(u64, u128)> {
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    if !meta.is_file() || meta.len() == 0 {
+        return None;
+    }
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_millis());
+    Some((meta.len(), mtime))
+}
+
+pub(crate) fn read_file_cached(path: &Path) -> Result<(Vec<u8>, u64, u128), String> {
+    let (len, mtime) = file_stamp(path).ok_or_else(|| "file not found".to_owned())?;
+    if len as usize <= MEM_CACHE_MAX_ENTRY
+        && let Ok(cache) = mem_cache().lock()
+        && let Some((c_len, c_mtime, data)) = cache.entries.get(path)
+        && *c_len == len
+        && *c_mtime == mtime
+    {
+        return Ok((data.to_vec(), len, mtime));
+    }
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    if bytes.len() <= MEM_CACHE_MAX_ENTRY
+        && let Ok(mut cache) = mem_cache().lock()
+    {
+        let arc: Arc<[u8]> = Arc::from(bytes.as_slice());
+        if let Some((_, _, old)) = cache.entries.remove(path) {
+            cache.bytes = cache.bytes.saturating_sub(old.len());
+            cache.order.retain(|p| p != path);
+        }
+        while cache.bytes + arc.len() > MEM_CACHE_MAX_BYTES {
+            let Some(evicted) = cache.order.pop_front() else {
+                break;
+            };
+            if let Some((_, _, old)) = cache.entries.remove(&evicted) {
+                cache.bytes = cache.bytes.saturating_sub(old.len());
+            }
+        }
+        cache.bytes += arc.len();
+        cache.order.push_back(path.to_path_buf());
+        cache.entries.insert(path.to_path_buf(), (len, mtime, arc));
+    }
+    Ok((bytes, len, mtime))
+}
 
 fn read_cached(path: &Path) -> Result<Option<Vec<u8>>, String> {
     match std::fs::symlink_metadata(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Ok(meta) if meta.is_file() && meta.len() > 0 => {
-            std::fs::read(path).map(Some).map_err(|e| e.to_string())
+            read_file_cached(path).map(|(b, _, _)| Some(b))
         }
         Ok(_) => Err("preview cache entry is not a regular file".into()),
         Err(e) => Err(e.to_string()),
@@ -33,7 +95,7 @@ impl<M: MediaCodec> Previews<M> {
         Self {
             adapter,
             cache: data.join("preview"),
-            renders: Semaphore::new(workers.clamp(1, 6)),
+            renders: Semaphore::new(workers.clamp(2, 8)),
             locks: Mutex::new(std::collections::BTreeMap::new()),
         }
     }
@@ -77,9 +139,16 @@ impl<M: MediaCodec> Previews<M> {
                     let Some(key) = card["key"].as_str().filter(|key| !key.is_empty()) else {
                         continue;
                     };
-                    let Some(source) = view["by_key"][key].as_str().map(Path::new) else {
+                    let Some(raw_source) = view["by_key"][key].as_str() else {
                         continue;
                     };
+                    let data_dir = self.cache.parent().unwrap_or(&self.cache);
+                    let Some(resolved_source) =
+                        crate::panel_view::resolve_media_path(data_dir, raw_source)
+                    else {
+                        continue;
+                    };
+                    let source = resolved_source.as_path();
                     let moving = matches!(card["fmt"].as_str(), Some("animated" | "video"));
                     let modes: &[bool] = if moving && initial_limit.is_some() {
                         &[true]

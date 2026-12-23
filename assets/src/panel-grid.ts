@@ -27,16 +27,20 @@ let RM = rmQuery.matches;
 const cards = new Map<string, HTMLDivElement>(); // key -> card element, MOUNTED cards only
 const picked = new Set<string>(); // selection mode: keys that move together
 const carried = new Set<string>(); // keys the drag in progress is moving
+const itemIndexMap = new Map<string, number>();
 let onCountUpdated: (() => void) | null = null;
+function rebuildItemIndex(): void {
+    itemIndexMap.clear();
+    for (let i = 0; i < ITEMS.length; i++) itemIndexMap.set(ITEMS[i].key, i);
+}
+function indexOfKey(key: string): number {
+    const cached = itemIndexMap.get(key);
+    if (cached !== undefined && cached < ITEMS.length && ITEMS[cached].key === key) return cached;
+    rebuildItemIndex();
+    return itemIndexMap.get(key) ?? -1;
+}
 
-// ---- geometry ------------------------------------------------------------
-// TypeScript owns these numbers and hands them to CSS as variables, rounded
-// to whole pixels: the spacer heights are sums of row heights, and a fractional
-// row height would drift the window by a pixel per row over a long grid.
-// The two heights are the MEASURED natural height of a card at zoom 1 (with
-// and without the text rows) plus a pixel; too small clips the key line, too
-// large is dead space in every row. Re-measure them after any change to the
-// card's CSS: `card.style.height = 'auto'` and read `offsetHeight`.
+// ---- geometry (integer pixels keep spacer heights exact) ----------------
 const BASE = { cardW: 140, cardH: 262, cardHCompact: 190, sepH: 40, gap: 14 };
 const BUFFER_ROWS = 3; // rows mounted beyond the viewport, each side (at most)
 const COMPACT_BELOW = 0.75; // under this zoom the text rows are dropped
@@ -93,10 +97,8 @@ function el<K extends keyof HTMLElementTagNameMap>(
 
 function previewSources(img: HTMLImageElement, key: string): void {
     const compact = zoom < COMPACT_BELOW;
-    // The tiers come from the server (panel_preview.page_tiers), which warms
-    // exactly these files before the scroll asks for them.
     const tier = compact ? PREVIEW_TIERS.compact : PREVIEW_TIERS.full;
-    const size = compact && devicePixelRatio <= 1 ? tier.size : PREVIEW_TIERS.full.size;
+    const size = compact ? tier.size : PREVIEW_TIERS.full.size;
     const fps = tier.fps;
     const wasPlaying = Boolean(img.dataset.anim) && img.getAttribute('src') === img.dataset.anim;
     img.dataset.anim = '/preview/' + key + '?fps=' + fps + '&size=' + size;
@@ -110,9 +112,7 @@ function makeThumb(it: PanelItem): HTMLDivElement {
     if (ANIM_HOVER && (it.fmt === 'animated' || it.fmt === 'video')) box.tabIndex = 0;
     const src = '/img/' + encodeURIComponent(it.key);
     if (it.fmt === 'video' && !VIDEO_REAL) {
-        // By default a video emoji is an animated preview image, decoded off the
-        // main thread and inside the animation budget; "Real video" brings back
-        // the player below for whoever needs the original file.
+        // Default video preview is animated WebP; 'Real video' mounts <video>.
         const img = el('img');
         img.decoding = 'async';
         img.alt = it.label || '';
@@ -133,23 +133,17 @@ function makeThumb(it: PanelItem): HTMLDivElement {
         v.poster = '/preview/' + encodeURIComponent(it.key) + '?still=1';
         box.appendChild(v);
     } else if (it.fmt === 'animated') {
-        // An animated WebP, played by the browser itself. This used to be a
-        // lottie.js SVG player per card (~704 DOM nodes each) which is what made
-        // this panel crawl. One <img> animates on the compositor.
+        // Compositor-decoded animated WebP (starts as still; swaps in view).
         const img = el('img');
         img.decoding = 'async';
         img.alt = it.label || '';
-        // Starts as the still. The observer swaps in the animation when the card
-        // is in the viewport -- an animated image the browser cannot show still
-        // costs its decoded frames (~2.5 MB each here).
+        // Start on still preview; panel-motion swaps in animation when visible.
         const k = encodeURIComponent(it.key);
         previewSources(img, k);
         box.appendChild(img);
     } else {
         const img = el('img');
-        // Not loading=lazy: a card is only built once its row is within half a
-        // screen of the viewport, so the window IS the lazy loading, and a browser
-        // heuristic on top of it only delayed the buffer rows until they popped.
+        // Windowing lazy-mounts rows; skip loading=lazy heuristic delay.
         img.decoding = 'async';
         img.alt = it.label || ''; // property assignment: no attribute injection
         img.src = src;
@@ -191,11 +185,7 @@ function makeCard(it: PanelItem): HTMLDivElement {
     if (!it.isLogo) hdr.appendChild(el('span', 'pick'));
     card.appendChild(hdr);
     card.appendChild(makeThumb(it));
-    // The glyph the sticker carries. Telegram never shows it -- a custom emoji
-    // renders as its picture -- so this grid is the only place it can be checked
-    // against the art it is supposed to describe.
-    // A compact card shows only its header and thumbnail; the text rows used to
-    // be built and hidden with CSS, three nodes per card nobody could see.
+    // Show Telegram's underlying glyph (hidden in compact cards to drop DOM nodes).
     if (zoom < COMPACT_BELOW) return card;
     const gl = el('div', 'glyph', it.emoji || '—');
     gl.title = it.emoji
@@ -217,9 +207,7 @@ function makeCard(it: PanelItem): HTMLDivElement {
         'sub',
         it.isLogo ? 'always first, not part of the catalog' : it.key.slice(0, 10) + '…',
     );
-    // It is the catalog's content key, not anything Telegram issued. People read
-    // "a:65e766…" as an emoji id and it is not one -- it is our own hash of the
-    // picture, which is what dedup and the media filename are keyed on.
+    // Catalog content hash, not a Telegram custom-emoji ID.
     if (!it.isLogo) sub.title = 'Catalog content key (our hash of the picture): ' + it.key;
     card.appendChild(sub);
     return card;

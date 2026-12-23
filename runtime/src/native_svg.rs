@@ -86,7 +86,8 @@ fn is_bound_error(message: &str) -> bool {
 
 fn nested_svg(
     data: &[u8],
-    options: &resvg::usvg::Options<'_>,
+    options: &resvg::usvg::Options,
+    resolvers: &resvg::usvg::Resolvers<'_>,
     references: &Arc<Mutex<References>>,
 ) -> Option<resvg::usvg::ImageKind> {
     let decoded = match svg_bytes(data) {
@@ -121,7 +122,7 @@ fn nested_svg(
     // mutex across that call; reserve before recursing and release depth after it.
     // from_data_nested ignores external references inside a nested SVG per SVG's
     // image semantics while forwarding the bounded data resolver.
-    let tree = resvg::usvg::Tree::from_data_nested(&decoded, options).ok();
+    let tree = resvg::usvg::Tree::from_data_nested(&decoded, options, resolvers).ok();
     let mut references = references.lock().unwrap_or_else(|error| error.into_inner());
     references.depth -= 1;
     if references.error.is_some() {
@@ -170,11 +171,11 @@ pub fn load_rgba(path: &Path) -> Result<RgbaImage, CodecError> {
     let data_references = references.clone();
     let path_references = references.clone();
     let resolver = resvg::usvg::ImageHrefResolver {
-        resolve_data: Box::new(move |mime, data, options| {
+        resolve_data: Box::new(move |mime, data, options, resolvers| {
             if mime == "image/svg+xml"
                 || (mime == "text/plain" && image::guess_format(&data).is_err())
             {
-                return nested_svg(&data, options, &data_references);
+                return nested_svg(&data, options, resolvers, &data_references);
             }
             match mime {
                 "image/png" | "image/jpg" | "image/jpeg" | "image/gif" | "image/webp"
@@ -185,7 +186,7 @@ pub fn load_rgba(path: &Path) -> Result<RgbaImage, CodecError> {
                 _ => None,
             }
         }),
-        resolve_string: Box::new(move |href, options| {
+        resolve_string: Box::new(move |href, options, resolvers| {
             let mut references = path_references
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
@@ -202,7 +203,7 @@ pub fn load_rgba(path: &Path) -> Result<RgbaImage, CodecError> {
             match native_raster::read_bounded(&path, references.limits()) {
                 Ok(data) if is_svg => {
                     drop(references);
-                    nested_svg(&data, options, &path_references)
+                    nested_svg(&data, options, resolvers, &path_references)
                 }
                 Ok(data) => references.image(Arc::new(data)),
                 Err(error) if is_bound_error(&error.to_string()) => references.refuse(format!(
@@ -212,15 +213,18 @@ pub fn load_rgba(path: &Path) -> Result<RgbaImage, CodecError> {
             }
         }),
     };
-    let mut options = resvg::usvg::Options {
+    let options = resvg::usvg::Options {
         // resvg-py's historical font-size default differs from usvg's default.
         font_size: 16.0,
         resources_dir: path.parent().map(Path::to_path_buf),
-        image_href_resolver: resolver,
         ..Default::default()
     };
-    options.fontdb_mut().load_system_fonts();
-    let tree = resvg::usvg::Tree::from_str(text, &options).map_err(|_| failed())?;
+    let font_resolver = resvg::usvg::FontdbResolver::system();
+    let resolvers = resvg::usvg::Resolvers {
+        image_href: resolver,
+        font: &font_resolver,
+    };
+    let tree = resvg::usvg::Tree::from_str(text, &options, &resolvers).map_err(|_| failed())?;
     if let Some(error) = references
         .lock()
         .unwrap_or_else(|error| error.into_inner())

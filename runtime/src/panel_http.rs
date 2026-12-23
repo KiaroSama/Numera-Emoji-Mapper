@@ -233,7 +233,7 @@ fn get_page(panel: &Panel) -> Result<Response, String> {
     );
     Ok(page)
 }
-fn file_response(path: &Path) -> Response {
+fn file_response(path: &Path, if_none_match: &str) -> Response {
     let mime = match path.extension().and_then(|s| s.to_str()).unwrap_or("") {
         "png" => "image/png",
         "webp" => "image/webp",
@@ -243,12 +243,31 @@ fn file_response(path: &Path) -> Response {
         "js" => "application/javascript",
         _ => "application/octet-stream",
     };
-    match std::fs::read(path) {
-        Ok(bytes) => response(200, bytes, mime, "public, max-age=31536000, immutable"),
-        Err(_) => response(404, "not found", "text/plain", "no-store"),
+    if let Some((len, mtime)) = crate::panel_preview::file_stamp(path) {
+        let etag = format!("\"{len:x}-{mtime:x}\"");
+        if if_none_match == etag {
+            let mut r = response(
+                304,
+                Body::empty(),
+                mime,
+                "public, max-age=31536000, immutable",
+            );
+            if let Ok(v) = etag.parse() {
+                r.headers_mut().insert("etag", v);
+            }
+            return r;
+        }
+        if let Ok((bytes, _, _)) = crate::panel_preview::read_file_cached(path) {
+            let mut r = response(200, bytes, mime, "public, max-age=31536000, immutable");
+            if let Ok(v) = etag.parse() {
+                r.headers_mut().insert("etag", v);
+            }
+            return r;
+        }
     }
+    response(404, "not found", "text/plain", "no-store")
 }
-fn get(panel: &Panel, path: &str) -> Response {
+fn get(panel: &Panel, path: &str, if_none_match: &str) -> Response {
     match path {
         "/api/ping" => answer(200, json!({"ok":true})),
         "/api/session" => answer(200, panel.session.clone()),
@@ -264,17 +283,26 @@ fn get(panel: &Panel, path: &str) -> Response {
             }
             let target = root.join(asset).canonicalize();
             match (target, root.canonicalize()) {
-                (Ok(p), Ok(r)) if p.starts_with(&r) && p.is_file() => file_response(&p),
+                (Ok(p), Ok(r)) if p.starts_with(&r) && p.is_file() => {
+                    file_response(&p, if_none_match)
+                }
                 _ => response(404, "not found", "text/plain", "no-store"),
             }
         }
         _ if path.starts_with("/img/") => {
-            let guard = match panel.view.lock() {
-                Ok(g) => g,
-                Err(_) => return answer(503, json!({"error":"panel unavailable"})),
+            let data_dir = panel.db.parent().unwrap_or(&panel.root);
+            let resolved = {
+                let guard = match panel.view.lock() {
+                    Ok(g) => g,
+                    Err(_) => return answer(503, json!({"error":"panel unavailable"})),
+                };
+                guard["by_key"]
+                    .get(&path[5..])
+                    .and_then(Value::as_str)
+                    .and_then(|raw| panel_view::resolve_media_path(data_dir, raw))
             };
-            match guard["by_key"].get(&path[5..]).and_then(Value::as_str) {
-                Some(p) => file_response(Path::new(p)),
+            match resolved {
+                Some(p) => file_response(&p, if_none_match),
                 None => response(404, "not found", "text/plain", "no-store"),
             }
         }
@@ -443,11 +471,13 @@ async fn route(State(panel): State<Arc<Panel>>, request: Request) -> Response {
         let view = panel.clone();
         let key = key.to_owned();
         let lookup = key.clone();
+        let data_dir = panel.db.parent().unwrap_or(&panel.root).to_path_buf();
         let source = tokio::task::spawn_blocking(move || {
-            view.view.lock().ok()?["by_key"]
+            let raw = view.view.lock().ok()?["by_key"]
                 .get(lookup.as_str())
-                .and_then(Value::as_str)
-                .map(PathBuf::from)
+                .and_then(Value::as_str)?
+                .to_owned();
+            panel_view::resolve_media_path(&data_dir, &raw)
         })
         .await
         .ok()
@@ -473,7 +503,8 @@ async fn route(State(panel): State<Arc<Panel>>, request: Request) -> Response {
         };
     }
     if parts.method == Method::GET {
-        return tokio::task::spawn_blocking(move || get(&panel, &path))
+        let if_none_match = header(&parts.headers, "if-none-match").to_owned();
+        return tokio::task::spawn_blocking(move || get(&panel, &path, &if_none_match))
             .await
             .unwrap_or_else(|_| answer(500, json!({"error":"request failed"})));
     }

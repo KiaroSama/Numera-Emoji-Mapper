@@ -104,7 +104,7 @@ grid.addEventListener('pointerdown', (e: PointerEvent) => {
     const card = box.closest<HTMLElement>('.card');
     const key = card?.dataset.key;
     if (!key) return;
-    const i = ITEMS.findIndex(x => x.key === key);
+    const i = indexOfKey(key);
     if (i < 0 || ITEMS[i].isLogo || !ITEMS[i].included) return;
     e.preventDefault();
     if (filtersActive()) {
@@ -131,7 +131,7 @@ grid.addEventListener('pointermove', (e: PointerEvent) => {
     const card = under?.closest<HTMLElement>('.card');
     const key = card?.dataset.key;
     if (!key) return;
-    const j = ITEMS.findIndex(x => x.key === key);
+    const j = indexOfKey(key);
     if (j < 0) return;
     applyStroke(j);
 });
@@ -199,7 +199,7 @@ grid.addEventListener('click', (e: MouseEvent) => {
 });
 
 function toggleGridCard(key: string, shift: boolean): void {
-    const i = ITEMS.findIndex(x => x.key === key);
+    const i = indexOfKey(key);
     if (i < 0 || ITEMS[i].isLogo) return;
     // A filtered range would include items the operator cannot see.
     const range = shift && !filtersActive();

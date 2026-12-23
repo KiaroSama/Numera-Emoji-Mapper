@@ -125,10 +125,37 @@ const animIO = window.IntersectionObserver
 // CPU jump the owner saw the moment Animation was switched on. "All visible"
 // lifts the cap for whoever wants the old behaviour.
 const ANIM_BUDGET = 24;
-let ANIM_ALL = prefs.get('animAll', '0') === '1';
+const SWAP_BATCH = 10;
+let ANIM_ALL = prefs.get('animAll', '1') !== '0';
 let ANIM_HOVER = prefs.get('animHover', '0') === '1';
 const inView = new Set<HTMLImageElement>(); // animated <img> intersecting the viewport
 const playing = new Set<HTMLImageElement>(); // <img> currently showing their animated source
+let swapQueue: HTMLImageElement[] = [];
+let swapRaf: number | null = null;
+function paintPlayingCount(): void {
+    const elCount = document.getElementById('playingCount');
+    if (elCount) elCount.textContent = String(playing.size);
+}
+function cancelSwapQueue(): void {
+    swapQueue = [];
+    if (swapRaf !== null) {
+        cancelAnimationFrame(swapRaf);
+        swapRaf = null;
+    }
+}
+function flushSwapQueue(): void {
+    swapRaf = null;
+    if (!mayAnimate(true)) {
+        swapQueue = [];
+        return;
+    }
+    const batch = swapQueue.splice(0, SWAP_BATCH);
+    for (const n of batch) {
+        if (n.isConnected && inView.has(n) && !playing.has(n)) showMotion(n);
+    }
+    paintPlayingCount();
+    if (swapQueue.length) swapRaf = requestAnimationFrame(flushSwapQueue);
+}
 function showStill(n: HTMLImageElement): void {
     playing.delete(n);
     const still = n.dataset.still;
@@ -204,13 +231,26 @@ function scheduleAllocate(): void {
 function allocate(): void {
     if (allocRaf !== null) cancelAnimationFrame(allocRaf);
     allocRaf = null;
+    cancelSwapQueue();
     let live: HTMLImageElement[] = [];
     const preview = previewNode();
     if (preview instanceof HTMLImageElement) live = [preview];
     else if (mayAnimate(true)) {
+        // Reconcile mounted visible cards from the virtual row model first so
+        // fast zooms/relayouts never leave animated cards stuck waiting on IO.
+        const viewTop = scrollY + headerH;
+        const viewBot = scrollY + innerHeight;
+        for (const row of rows) {
+            if (row.sep) continue;
+            const rTop = gridTop + row.top;
+            if (rTop + row.h <= viewTop || rTop >= viewBot) continue;
+            for (const k of row.indices) {
+                const c = cards.get(ITEMS[k].key);
+                const img = c?.querySelector<HTMLImageElement>('img[data-anim]');
+                if (img) inView.add(img);
+            }
+        }
         // Read every rectangle first, then write: one layout, not one per card.
-        // The rectangle is re-read here rather than trusted from the observer: a
-        // card that slid under the sticky header is still "intersecting".
         const cx = innerWidth / 2;
         const cy = headerH + (innerHeight - headerH) / 2;
         const seen: [number, HTMLImageElement][] = [];
@@ -225,9 +265,8 @@ function allocate(): void {
             const dy = r.top + r.height / 2 - cy;
             seen.push([dx * dx + dy * dy, n]);
         }
-        if (!ANIM_ALL && seen.length > ANIM_BUDGET) {
-            seen.sort((a, b) => a[0] - b[0]).length = ANIM_BUDGET;
-        }
+        if (seen.length > 1) seen.sort((a, b) => a[0] - b[0]);
+        if (!ANIM_ALL && seen.length > ANIM_BUDGET) seen.length = ANIM_BUDGET;
         live = seen.map(p => p[1]);
     }
     const keep = new Set(live);
@@ -235,7 +274,15 @@ function allocate(): void {
     if (!dragging && movingTimer === null && scrollThaw === null) {
         previewVideoOnly(preview instanceof HTMLVideoElement ? preview : null);
     }
-    for (const n of live) if (!playing.has(n)) showMotion(n);
+    const toStart = live.filter(n => !playing.has(n));
+    if (toStart.length <= SWAP_BATCH || preview instanceof HTMLImageElement) {
+        for (const n of toStart) showMotion(n);
+    } else {
+        for (const n of toStart.slice(0, SWAP_BATCH)) showMotion(n);
+        swapQueue = toStart.slice(SWAP_BATCH);
+        swapRaf = requestAnimationFrame(flushSwapQueue);
+    }
+    paintPlayingCount();
 }
 
 // play() rejects when the element is detached or the browser refuses; that is
@@ -259,12 +306,14 @@ function setPlaying(v: HTMLVideoElement, on: boolean): void {
 /** Hold every mounted card on frame 0. Costs no request: the still is the
  *  same immutable-cached URL the card was built with. */
 function freezeAll(): void {
+    cancelSwapQueue();
     grid.querySelectorAll<HTMLVideoElement>('video[data-play]').forEach(v => {
         setPlaying(v, false);
         if (document.hidden || !ANIM_ON) attachVideo(v, false);
     });
     // Only what is playing needs stopping: the rest already shows its still.
     for (const img of [...playing]) showStill(img);
+    paintPlayingCount();
 }
 
 window.addEventListener('blur', () => {

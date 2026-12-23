@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.8.0] - 2026-12-23
+
+### Added
+- Live animated preview counter (`Playing: N`) in the Curate panel status strip.
+- Regression tests for relative catalog media path resolution, traversal refusal, and blank frame-0 Lottie still fallback.
+- GitHub Actions workflow linting (`actionlint` and `zizmor`) check job in `.github/workflows/ci.yml`.
+
+### Changed
+- Defaulted Curate panel `All visible` playback switch to On so visible animated emoji play when `Animation: On`, paired with frame-batched `src` swaps (`SWAP_BATCH = 10`) and earlier `72px @ 10fps` compact preview tier selection.
+- Added bounded in-memory preview/static asset caching (`32 MiB`) and `ETag`/`If-None-Match` (`304 Not Modified`) responses in `panel_http.rs` and `panel_preview.rs`, and raised preview render concurrency to `2..=8`.
+- Added O(1) `indexOfKey` lookup map and precomputed lowercase search haystacks across Curate panel scripts while keeping every source file under the 800-line ceiling.
+- Refined Curate panel dashboard styling (`taste-skill` direction) and WCAG 2.2 AA contrast/focus outlines while preserving offline execution and exact checkerboard RGB values.
+- Ported `runtime/src/native_svg.rs` to `resvg 0.51.0` (`usvg::Resolvers` and `FontdbResolver`).
+- Updated dependencies: `resvg 0.51.0`, `rusqlite 0.44.0`, `tokio 1.55.0`, `chrono 0.4.46`, `aws-lc-rs 1.20.0`, `zip 9.10.1`, `getrandom 0.4.4`, `libc 0.2.192`, `ctor 1.0.15`, `taiki-e/install-action v2.91.5`, `@playwright/test 1.66.1`, `typescript 7.1.2`, `oxfmt 0.84.0`, `oxlint 1.99.0`, `wrangler 4.177.0`. Kept `windows-sys = "=0.61.2"` due to Windows CI breaking changes in `0.101.0`.
+- Reordered workflow tables in `README.md` and `docs/guide-start.md` so **General** appears before **Crypto coins**.
+- Aligned Badge #2 (`coverage`) label and semantic `brightgreen`/`red` color in `.github/workflows/coverage.yml` and `README.md`.
+
+### Fixed
+- Fixed broken static/media cards in Curate panel (e.g. relative `media\static\...` and `./media/...` catalog paths) by safely resolving relative catalog paths against the catalog data directory while blocking traversal.
+- Fixed blank still previews for animated `.tgs` and video `.webm` emoji whose frame 0 is fully transparent by falling back to the first visible non-blank frame.
+- Eliminated intermittent `cargo llvm-cov` timeout failures in `media_native_ids.rs` by raising the test deadline to 180s across platforms.
+- Replaced opaque local `.webm` copies whose live Telegram stickers are transparent (e.g. cueball and heart emoji) and purged stale opaque/blank preview cache files.
+
 ## [3.7.0] - 2026-12-19
 
 ### Added

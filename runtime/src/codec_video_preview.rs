@@ -184,13 +184,50 @@ async fn preview_with(
         if raw.len() < step {
             return Err(CodecError::value("no video preview frames decoded"));
         }
-        let frames = raw
+        let mut frames = raw
             .chunks_exact(step)
             .map(|frame| {
                 RgbaImage::from_raw(size, size, frame.to_vec())
                     .ok_or_else(|| CodecError::unverified("video preview raster is incomplete"))
             })
             .collect::<Result<Vec<_>, _>>()?;
+        if still && crate::native_raster::is_blank(&frames[0]) {
+            let mut probe_args = vec!["-nostdin".into(), "-v".into(), "error".into()];
+            probe_args.extend(input);
+            probe_args.extend([
+                "-i".into(),
+                source.to_string_lossy().into_owned(),
+                "-frames:v".into(),
+                "8".into(),
+                "-an".into(),
+                "-threads".into(),
+                "1".into(),
+                "-vf".into(),
+                format!("fps=4,scale={size}:{size},format=rgba"),
+                "-f".into(),
+                "rawvideo".into(),
+                "-".into(),
+            ]);
+            if let Ok(settled_probe) = crate::codec_process::capture_outcome_input(
+                &decoder.root,
+                &decoder.ffmpeg,
+                &probe_args,
+                u64::from(size) * u64::from(size) * 4 * 8,
+                None,
+            )
+            .await
+                && let Ok(probe_out) = settled_probe.into_legacy()
+            {
+                for chunk in probe_out.stdout.chunks_exact(step) {
+                    if let Some(candidate) = RgbaImage::from_raw(size, size, chunk.to_vec())
+                        && !crate::native_raster::is_blank(&candidate)
+                    {
+                        frames[0] = candidate;
+                        break;
+                    }
+                }
+            }
+        }
         let encode_error =
             |error: crate::native_raster::RasterError| CodecError::media(error.to_string());
         let bytes = if frames.len() == 1 {

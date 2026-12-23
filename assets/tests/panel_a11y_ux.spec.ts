@@ -74,6 +74,8 @@ test('landmarks, skip link, live regions, logo label, and responsive layout hold
     await expect(page.locator('#holding')).toHaveAttribute('role', 'region');
     await expect(page.locator('#holding')).toHaveAttribute('aria-label', 'Holding tray');
     await expect(page.locator('#filterCount')).toHaveAttribute('aria-live', 'polite');
+    await expect(page.locator('#playingCount')).toBeVisible();
+    await expect(page.locator('#animAll')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.card.logo').first()).toHaveAttribute('role', 'img');
     await expect(page.locator('.card.logo').first()).toHaveAttribute('aria-label', /brand logo/i);
 

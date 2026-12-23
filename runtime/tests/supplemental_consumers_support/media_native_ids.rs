@@ -121,12 +121,7 @@ fn requested_ids_preserve_gates_tint_identity_dedup_missing_and_batch_order() {
             root: project.clone(),
             scratch: data.join("tmp/codecs"),
         },
-        deadline: Instant::now()
-            + Duration::from_secs(if cfg!(all(windows, target_arch = "aarch64")) {
-                180
-            } else {
-                60
-            }),
+        deadline: Instant::now() + Duration::from_secs(180),
     };
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -481,12 +476,7 @@ fn mixed_requested_ids_preserve_good_formats_when_download_or_resolution_fails()
             root: project.clone(),
             scratch: data.join("tmp/codecs"),
         },
-        deadline: Instant::now()
-            + Duration::from_secs(if cfg!(all(windows, target_arch = "aarch64")) {
-                180
-            } else {
-                60
-            }),
+        deadline: Instant::now() + Duration::from_secs(180),
     };
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()

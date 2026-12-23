@@ -15,6 +15,24 @@ const filterFormats: Record<MediaFormat, string> = {
     video: 'webm',
 };
 const catalogCount = ITEMS.reduce((count, item) => count + Number(!item.isLogo), 0);
+const searchHaystacks = new WeakMap<PanelItem, string>();
+function searchTextOf(item: PanelItem): string {
+    let hay = searchHaystacks.get(item);
+    if (hay === undefined) {
+        hay = [
+            item.key,
+            item.label,
+            item.emoji,
+            ...(item.sourceSets ?? []),
+            item.pack != null ? `Pack ${item.pack}` : '',
+        ]
+            .filter(Boolean)
+            .join('\n')
+            .toLowerCase();
+        searchHaystacks.set(item, hay);
+    }
+    return hay;
+}
 
 function isFilterField(value: string | undefined): value is FilterField {
     return value === 'format' || value === 'status';
@@ -29,16 +47,7 @@ function matchesFilters(item: PanelItem): boolean {
         return false;
     // The panel uses Holding to display every excluded catalog item.
     if (FILTER.status !== 'all' && item.included !== (FILTER.status === 'included')) return false;
-    return (
-        !FILTER.query ||
-        [
-            item.key,
-            item.label,
-            item.emoji,
-            ...(item.sourceSets ?? []),
-            item.pack != null ? `Pack ${item.pack}` : '',
-        ].some(text => text?.toLowerCase().includes(FILTER.query))
-    );
+    return !FILTER.query || searchTextOf(item).includes(FILTER.query);
 }
 
 function updateFilterCount(visible: number): void {
@@ -105,7 +114,7 @@ grid.addEventListener('keydown', (event: KeyboardEvent) => {
         return;
     const key = card.dataset.key;
     if (!key) return;
-    const index = ITEMS.findIndex(item => item.key === key);
+    const index = indexOfKey(key);
     if (index < 0) return;
     if (event.key === ' ' || event.key === 'Enter' || event.key.toLowerCase() === 'h') {
         event.preventDefault();

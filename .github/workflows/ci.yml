@@ -453,3 +453,30 @@ jobs:
           chmod +x "$NUMERA_TEST_PWSH"
           test "$("$NUMERA_TEST_PWSH" -NoLogo -NoProfile -NonInteractive -Command '$PSVersionTable.PSVersion.ToString()')" = '7.3.12'
           node --test assets/tests/launcher-process.ts
+
+  workflow-lint:
+    name: Workflow lint (actionlint & zizmor)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify tested source revision
+        run: test "$(git rev-parse HEAD)" = "$NUMERA_SOURCE_REVISION"
+      - name: Install actionlint and zizmor
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ZIZMOR_VERSION: "1.33.1"
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/wf-tools"
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" | tar -xz -C "$RUNNER_TEMP/wf-tools" actionlint
+          curl -fsSL "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/zizmor-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C "$RUNNER_TEMP/wf-tools" zizmor
+          echo "$RUNNER_TEMP/wf-tools" >> "$GITHUB_PATH"
+      - name: Run actionlint and zizmor
+        shell: bash
+        run: |
+          actionlint -ignore 'SC2012|SC2016'
+          zizmor --no-progress --min-severity medium .github/workflows

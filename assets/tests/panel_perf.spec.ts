@@ -103,12 +103,16 @@ test(id('test_nothing_outside_the_viewport_animates_once_settled'), async ({ pan
 
 test(id('test_a_scroll_gesture_reports_its_cost_at_compact_zoom'), async ({ panel }) => {
     const row = await scrollScenario(panel, 0.4);
-    expect(row.playing).toBeLessThanOrEqual(24);
-    expect(row.swaps, 'a scroll must touch only what was playing').toBeLessThanOrEqual(48);
+    expect(row.playing).toBe(row.visible);
+    expect(row.swaps, 'a scroll must touch only what was playing').toBeLessThanOrEqual(
+        row.visible * 2,
+    );
 });
 
 test(id('test_light_mode_animates_at_most_the_budget'), async ({ panel }) => {
     const page = await compact(panel);
+    await page.click('#animAll');
+    await settle(page);
     const visible = await page.evaluate(() => window.__visibleAnimated());
     expect(visible, 'the scenario must have more on screen than the budget').toBeGreaterThan(24);
     expect(await page.evaluate(() => window.__animating())).toBe(Math.min(24, visible));
@@ -116,6 +120,8 @@ test(id('test_light_mode_animates_at_most_the_budget'), async ({ panel }) => {
 
 test(id('test_the_budget_goes_to_the_cards_nearest_the_centre'), async ({ panel }) => {
     const page = await compact(panel);
+    await page.click('#animAll');
+    await settle(page);
     const [farPlaying, nearIdle] = await page.evaluate((): [number, number] => {
         const cx = innerWidth / 2;
         const cy = headerH + (innerHeight - headerH) / 2;
@@ -140,14 +146,15 @@ test(id('test_the_budget_goes_to_the_cards_nearest_the_centre'), async ({ panel 
 
 test(id('test_all_visible_brings_back_every_animation'), async ({ panel }) => {
     const page = await compact(panel);
-    await page.click('#animAll');
-    await settle(page);
     const visible = await page.evaluate(() => window.__visibleAnimated());
-    expect(await page.evaluate(() => window.__animating())).toBe(visible);
     expect(visible).toBeGreaterThan(24);
+    expect(await page.evaluate(() => window.__animating())).toBe(visible);
     await page.click('#animAll');
     await settle(page);
     expect(await page.evaluate(() => window.__animating())).toBeLessThanOrEqual(24);
+    await page.click('#animAll');
+    await settle(page);
+    expect(await page.evaluate(() => window.__animating())).toBe(visible);
 });
 
 test(id('test_a_drag_storm_writes_no_unchanged_css_variable'), async ({ panel }) => {
@@ -282,10 +289,11 @@ test(id('test_bulk_hold_matches_the_item_by_item_result'), async ({ panel }) => 
 
 test(id('test_undo_restores_the_all_visible_switch'), async ({ panel }) => {
     const page = await compact(panel);
-    await page.click('#animAll');
     expect(await page.getAttribute('#animAll', 'aria-pressed')).toBe('true');
-    await page.keyboard.press('Control+z');
+    await page.click('#animAll');
     expect(await page.getAttribute('#animAll', 'aria-pressed')).toBe('false');
+    await page.keyboard.press('Control+z');
+    expect(await page.getAttribute('#animAll', 'aria-pressed')).toBe('true');
     const hover = page.locator('#animHover');
     await hover.click();
     await expect(hover).toHaveAttribute('aria-pressed', 'true');

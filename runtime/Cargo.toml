@@ -1,6 +1,6 @@
 [package]
 name = "numera-emoji-runtime"
-version = "3.7.0"
+version = "3.8.0"
 edition = "2024"
 rust-version = "1.100.1"
 default-run = "numera-emoji"
@@ -29,26 +29,26 @@ path = "src/worker_admin_main.rs"
 [dependencies]
 tempfile = "=3.27.0"
 serde_json = { version = "=1.0.157", features = ["preserve_order", "arbitrary_precision"] }
-rusqlite = { version = "=0.43.0", features = ["bundled", "backup"] }
+rusqlite = { version = "=0.44.0", features = ["bundled", "backup"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 csv = "=1.4.0"
 base64 = "=0.23.1"
-aws-lc-rs = "=1.19.0"
-zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+aws-lc-rs = "=1.20.0"
+zip = { version = "=9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 reqwest = { version = "=0.13.5", default-features = false, features = ["blocking", "form", "json", "multipart", "rustls"] }
 axum = "=0.8.9"
 # Keep the public Panel timestamp compatible with the preserved integration tests.
-chrono = { version = "=0.4.45", default-features = false, features = ["clock", "std"] }
+chrono = { version = "=0.4.46", default-features = false, features = ["clock", "std"] }
 sha1 = "=0.11.0"
 sha2 = "=0.11.3"
 jiff = { version = "=1.1.1", default-features = false, features = ["std"] }
 percent-encoding = "=2.3.2"
-getrandom = "=0.4.3"
-tokio = { version = "=1.54.1", features = ["rt-multi-thread", "net", "signal", "time", "sync", "process"] }
+getrandom = "=0.4.4"
+tokio = { version = "=1.55.0", features = ["rt-multi-thread", "net", "signal", "time", "sync", "process"] }
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tiff"] }
 libwebp-sys = { version = "=0.14.5", default-features = false, features = ["std"] }
 mozjpeg = { version = "=0.10.13", default-features = false }
-resvg = "=0.50.0"
+resvg = "=0.51.0"
 flate2 = { version = "=1.1.11", default-features = false, features = ["zlib-rs"] }
 ryu = "=1.0.23"
 tlottie = { git = "https://github.com/dkaraush/tlottie", rev = "b6488610e87b568b58786af51c06d6c81acc57e1" }
@@ -58,11 +58,11 @@ find-msvc-tools = "=0.1.18"
 winresource = "=0.1.34"
 
 [dev-dependencies]
-ctor = { version = "=1.0.14", default-features = false, features = ["proc_macro"] }
+ctor = { version = "=1.0.15", default-features = false, features = ["proc_macro"] }
 syn = { version = "=3.0.10", features = ["full", "visit"] }
 
 [target.'cfg(unix)'.dependencies]
-libc = "=0.2.191"
+libc = "=0.2.192"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.61.2", features = ["Win32_Storage_FileSystem", "Win32_System_IO", "Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Environment", "Win32_System_Console", "Win32_Security", "Win32_Security_Authorization", "Win32_System_SystemServices", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Com"] }

@@ -341,19 +341,7 @@ function heldPicked(): string[] {
 onPickChanged = (key: string, on: boolean): void => {
     trayCards.get(key)?.classList.toggle('picked', on); // unmounted: set on mount
 };
-// CLICK, on the whole card -- and click is what makes this safe rather than a
-// gesture conflict. A drag emits dragstart/drop/dragend and NO click, measured,
-// so the two gestures separate themselves by what the user DID. The previous
-// version separated them by where the user PRESSED: a pointerdown on the pick
-// box only. That box is 1.3em on a 64px card, about 17px, so selecting a run
-// meant hitting a small target twice and a click on the card did nothing --
-// which is why multi-select, and the multi-card drag that depends on it, both
-// looked broken while the logic underneath was correct.
-//
-// One handler, not two. Keeping the box's own pointerdown as well would make a
-// click on the box toggle twice and net to zero. The box is a child of the
-// card, so this covers it; the tray has no drag-paint, and `dragstart` already
-// refuses a drag that begins on the box.
+// Click toggles a tray card; drag emits no click, keeping gestures separate.
 let lastHeldPick: string | null = null;
 holdCards.addEventListener('click', (e: MouseEvent) => {
     if (!selMode || !(e.target instanceof Element)) return;

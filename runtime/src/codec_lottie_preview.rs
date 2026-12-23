@@ -17,7 +17,18 @@ fn encoded(
         method: 4,
     };
     if still {
-        let frame = animation.render_rgba(0., size, size)?;
+        let mut frame = animation.render_rgba(0., size, size)?;
+        if raster::is_blank(&frame) {
+            for pos in [0.5, 0.25, 0.75, 0.125, 0.375, 0.625, 0.875] {
+                let target = animation.frame_at_pos(pos)? as f64;
+                if let Ok(candidate) = animation.render_rgba(target, size, size)
+                    && !raster::is_blank(&candidate)
+                {
+                    frame = candidate;
+                    break;
+                }
+            }
+        }
         // Destroy the engine before encoding the independently owned raster.
         drop(animation);
         return raster::encode_pillow_animated_webp(
@@ -237,5 +248,32 @@ mod tests {
                 assert_eq!(frame.duration_ms, if still { 0 } else { 111 });
             }
         }
+    }
+
+    #[test]
+    fn still_preview_falls_back_to_visible_frame_when_frame_zero_is_blank() {
+        let doc = serde_json::json!({
+            "v": "5.7.4", "fr": 30, "ip": 0, "op": 30, "w": 100, "h": 100,
+            "nm": "delayed", "ddd": 0, "assets": [],
+            "layers": [{
+                "ddd": 0, "ind": 1, "ty": 1, "nm": "solid", "sr": 1,
+                "ks": {"o": {"a": 0, "k": 100}, "r": {"a": 0, "k": 0},
+                       "p": {"a": 0, "k": [50, 50, 0]}, "a": {"a": 0, "k": [50, 50, 0]},
+                       "s": {"a": 0, "k": [100, 100, 100]}},
+                "sw": 100, "sh": 100, "sc": "#ff0000", "ip": 10, "op": 30, "st": 0
+            }]
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("delayed.tgs");
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        std::io::Write::write_all(&mut gz, doc.to_string().as_bytes()).unwrap();
+        std::fs::write(&src, gz.finish().unwrap()).unwrap();
+        let bytes = encoded(&src, 52, 15, true, 60).unwrap();
+        let decoded = raster::decode_animation(&bytes, raster::DecodeLimits::default()).unwrap();
+        assert_eq!(decoded.frames.len(), 1);
+        assert!(
+            raster::alpha_bounds(&decoded.frames[0].rgba).is_some(),
+            "blank frame 0 should fall back to a visible frame"
+        );
     }
 }
