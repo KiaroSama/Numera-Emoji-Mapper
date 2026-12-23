@@ -121,8 +121,8 @@ impl Animation {
         // Default `ChannelOrder::Rgba` writes premultiplied 0xAABBGGRR words,
         // which in little-endian byte order are already [R, G, B, A].
         let mut rgba = vec![0_u8; pixels * 4];
-        for (dst, &p) in rgba.chunks_exact_mut(4).zip(&surface) {
-            dst.copy_from_slice(&p.to_le_bytes());
+        for (dst, &p) in rgba.as_chunks_mut::<4>().0.iter_mut().zip(&surface) {
+            *dst = p.to_le_bytes();
         }
         RgbaImage::from_raw(width, height, rgba)
             .ok_or_else(|| LottieError::new("RuntimeError", "invalid tlottie raster buffer"))
