@@ -138,7 +138,7 @@ async fn preview_with(
         crate::codec_video_encode::Staged::new(output, "webp").map_err(CodecError::unverified)?;
     let result = async {
         let mut args = vec!["-nostdin".into(), "-v".into(), "error".into()];
-        args.extend(input);
+        args.extend(input.iter().cloned());
         args.extend([
             "-i".into(),
             source.to_string_lossy().into_owned(),

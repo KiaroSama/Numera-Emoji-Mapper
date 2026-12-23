@@ -27,7 +27,7 @@ export function installPerfProbe(): void {
             };
             requestAnimationFrame(step);
         });
-    window.__settled = (): boolean => scrollThaw === null;
+    window.__settled = (): boolean => scrollThaw === null && swapRaf === null;
     window.__visibleAnimated = (): number =>
         [...document.querySelectorAll('#grid img[data-anim]')].filter(n => {
             const r = n.getBoundingClientRect();

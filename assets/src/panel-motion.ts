@@ -125,7 +125,7 @@ const animIO = window.IntersectionObserver
 // CPU jump the owner saw the moment Animation was switched on. "All visible"
 // lifts the cap for whoever wants the old behaviour.
 const ANIM_BUDGET = 24;
-const SWAP_BATCH = 10;
+const SWAP_BATCH = 24;
 let ANIM_ALL = prefs.get('animAll', '1') !== '0';
 let ANIM_HOVER = prefs.get('animHover', '0') === '1';
 const inView = new Set<HTMLImageElement>(); // animated <img> intersecting the viewport
