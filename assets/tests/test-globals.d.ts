@@ -169,6 +169,7 @@ declare let ANIM_ON: boolean;
 declare let ANIM_ALL: boolean;
 declare let ANIM_HOVER: boolean;
 declare let swapRaf: number | null;
+declare let allocRaf: number | null;
 declare let VIDEO_REAL: boolean;
 declare let TOK: string;
 declare let RM: boolean;

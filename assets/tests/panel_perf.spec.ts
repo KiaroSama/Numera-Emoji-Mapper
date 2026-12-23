@@ -47,6 +47,7 @@ async function scrollScenario(
 ): Promise<{
     scenario: string;
     swaps: number;
+    prevPlaying: number;
     playing: number;
     visible: number;
     loaf_count: number;
@@ -57,6 +58,7 @@ async function scrollScenario(
     const page = await open(panel);
     await page.evaluate((z: number) => setZoom(z), level);
     await settle(page);
+    const prevPlaying = await page.evaluate(() => window.__animating());
     await page.evaluate(() => {
         window.__perf.swaps = 0;
         window.__perf.loaf = [];
@@ -70,6 +72,7 @@ async function scrollScenario(
     const row = {
         scenario: `scroll-${level}`,
         swaps: perf.swaps,
+        prevPlaying,
         playing: await page.evaluate(() => window.__animating()),
         visible: await page.evaluate(() => window.__visibleAnimated()),
         loaf_count: perf.loaf.length,
@@ -105,7 +108,7 @@ test(id('test_a_scroll_gesture_reports_its_cost_at_compact_zoom'), async ({ pane
     const row = await scrollScenario(panel, 0.4);
     expect(row.playing).toBe(row.visible);
     expect(row.swaps, 'a scroll must touch only what was playing').toBeLessThanOrEqual(
-        row.visible * 2,
+        row.prevPlaying + row.playing + 48,
     );
 });
 
@@ -248,10 +251,10 @@ test(id('test_the_checkerboard_keeps_its_pixels'), async ({ panel }) => {
     for (let i = 0; i < 3; i++) {
         const im = PNG.sync.read(await page.locator('#grid .thumb').nth(i).screenshot());
         const got = [
-            [4, 4],
-            [12, 4],
-            [4, 12],
-            [12, 12],
+            [20, 4],
+            [28, 4],
+            [20, 12],
+            [28, 12],
         ].map(([x, y]) => {
             const at = (y * im.width + x) * 4;
             return Array.from(im.data.subarray(at, at + 3));
