@@ -15093,7 +15093,7 @@
       "source_skip_reasons": [],
       "platform_adaptation": null,
       "target": {
-        "file": "assets/tests/panel_curation.spec.ts",
+        "file": "assets/tests/panel_curation_selection.spec.ts",
         "target": "playwright",
         "function": "test_panel_curation.ADroppedEmojiJoinsThePackItWasAimedAt.test_a_drop_into_a_run_with_no_pack_number_invents_no_number",
         "body_sha256": null
@@ -15113,7 +15113,7 @@
       "source_skip_reasons": [],
       "platform_adaptation": null,
       "target": {
-        "file": "assets/tests/panel_curation.spec.ts",
+        "file": "assets/tests/panel_curation_selection.spec.ts",
         "target": "playwright",
         "function": "test_panel_curation.ADroppedEmojiJoinsThePackItWasAimedAt.test_a_drop_on_a_packs_first_card_joins_that_pack_not_the_one_above",
         "body_sha256": null
@@ -15133,7 +15133,7 @@
       "source_skip_reasons": [],
       "platform_adaptation": null,
       "target": {
-        "file": "assets/tests/panel_curation.spec.ts",
+        "file": "assets/tests/panel_curation_selection.spec.ts",
         "target": "playwright",
         "function": "test_panel_curation.ADroppedEmojiJoinsThePackItWasAimedAt.test_a_drop_that_aimed_at_nothing_stamps_nothing",
         "body_sha256": null
@@ -15153,7 +15153,7 @@
       "source_skip_reasons": [],
       "platform_adaptation": null,
       "target": {
-        "file": "assets/tests/panel_curation.spec.ts",
+        "file": "assets/tests/panel_curation_selection.spec.ts",
         "target": "playwright",
         "function": "test_panel_curation.ADroppedEmojiJoinsThePackItWasAimedAt.test_a_grid_to_grid_move_re_stamps_and_does_not_split_the_pack",
         "body_sha256": null
@@ -15173,7 +15173,7 @@
       "source_skip_reasons": [],
       "platform_adaptation": null,
       "target": {
-        "file": "assets/tests/panel_curation.spec.ts",
+        "file": "assets/tests/panel_curation_selection.spec.ts",
         "target": "playwright",
         "function": "test_panel_curation.ALargeTrayIsWindowed.test_a_large_tray_mounts_only_what_is_in_view",
         "body_sha256": null
@@ -15193,7 +15193,7 @@
       "source_skip_reasons": [],
       "platform_adaptation": null,
       "target": {
-        "file": "assets/tests/panel_curation.spec.ts",
+        "file": "assets/tests/panel_curation_selection.spec.ts",
         "target": "playwright",
         "function": "test_panel_curation.ALargeTrayIsWindowed.test_picking_a_run_touches_each_card_once",
         "body_sha256": null
@@ -15213,7 +15213,7 @@
       "source_skip_reasons": [],
       "platform_adaptation": null,
       "target": {
-        "file": "assets/tests/panel_curation.spec.ts",
+        "file": "assets/tests/panel_curation_selection.spec.ts",
         "target": "playwright",
         "function": "test_panel_curation.ALargeTrayIsWindowed.test_shift_range_picks_across_unmounted_tray_cards",
         "body_sha256": null
@@ -15233,7 +15233,7 @@
       "source_skip_reasons": [],
       "platform_adaptation": null,
       "target": {
-        "file": "assets/tests/panel_curation.spec.ts",
+        "file": "assets/tests/panel_curation_selection.spec.ts",
         "target": "playwright",
         "function": "test_panel_curation.APickedCardWearsAMovingRing.test_a_picked_held_card_carries_the_same_ring",
         "body_sha256": null
@@ -15253,7 +15253,7 @@
       "source_skip_reasons": [],
       "platform_adaptation": null,
       "target": {
-        "file": "assets/tests/panel_curation.spec.ts",
+        "file": "assets/tests/panel_curation_selection.spec.ts",
         "target": "playwright",
         "function": "test_panel_curation.APickedCardWearsAMovingRing.test_only_a_picked_card_carries_the_ring_and_it_runs",
         "body_sha256": null
@@ -15273,7 +15273,7 @@
       "source_skip_reasons": [],
       "platform_adaptation": null,
       "target": {
-        "file": "assets/tests/panel_curation.spec.ts",
+        "file": "assets/tests/panel_curation_selection.spec.ts",
         "target": "playwright",
         "function": "test_panel_curation.AnExportedDraftComesBack.test_a_draft_is_applied_without_saving_and_can_be_undone",
         "body_sha256": null
@@ -15293,7 +15293,7 @@
       "source_skip_reasons": [],
       "platform_adaptation": null,
       "target": {
-        "file": "assets/tests/panel_curation.spec.ts",
+        "file": "assets/tests/panel_curation_selection.spec.ts",
         "target": "playwright",
         "function": "test_panel_curation.AnExportedDraftComesBack.test_an_unknown_version_is_refused",
         "body_sha256": null
@@ -15493,7 +15493,7 @@
       "source_skip_reasons": [],
       "platform_adaptation": null,
       "target": {
-        "file": "assets/tests/panel_curation.spec.ts",
+        "file": "assets/tests/panel_curation_selection.spec.ts",
         "target": "playwright",
         "function": "test_panel_curation.TheGridIsSelectableByClick.test_a_click_on_the_box_still_toggles_exactly_once",
         "body_sha256": null
@@ -15513,7 +15513,7 @@
       "source_skip_reasons": [],
       "platform_adaptation": null,
       "target": {
-        "file": "assets/tests/panel_curation.spec.ts",
+        "file": "assets/tests/panel_curation_selection.spec.ts",
         "target": "playwright",
         "function": "test_panel_curation.TheGridIsSelectableByClick.test_clicking_a_cards_face_selects_it_and_shift_takes_the_range",
         "body_sha256": null
@@ -15533,7 +15533,7 @@
       "source_skip_reasons": [],
       "platform_adaptation": null,
       "target": {
-        "file": "assets/tests/panel_curation.spec.ts",
+        "file": "assets/tests/panel_curation_selection.spec.ts",
         "target": "playwright",
         "function": "test_panel_curation.TheGridIsSelectableByClick.test_outside_selection_mode_a_click_still_toggles_what_ships",
         "body_sha256": null
@@ -15553,7 +15553,7 @@
       "source_skip_reasons": [],
       "platform_adaptation": null,
       "target": {
-        "file": "assets/tests/panel_curation.spec.ts",
+        "file": "assets/tests/panel_curation_selection.spec.ts",
         "target": "playwright",
         "function": "test_panel_curation.TheGridIsSelectableByClick.test_the_brand_logo_is_never_picked",
         "body_sha256": null
