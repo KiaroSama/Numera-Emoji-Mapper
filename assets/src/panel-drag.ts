@@ -12,8 +12,7 @@
 let dragKey: string | null = null;
 let dragSnap: PanelSnapshot | null = null; // the order at dragstart: history on commit, restore on cancel
 let aimedPack: number | null | undefined;
-let dragPackCounts: Map<number, number> | null = null;
-let dragLogoPacks: Set<number> | null = null;
+let lastTargetSig: string | null = null;
 let lastFlipKey: string | null = null;
 let lastFlipAfter = false;
 let lastFlipAt = 0;
@@ -42,24 +41,6 @@ function markDropCard(card: HTMLElement | null, after: boolean): void {
         dropMarkEl = card;
     }
 }
-function rebuildDragCounts(): void {
-    const counts = new Map<number, number>();
-    const logos = new Set<number>();
-    const moving = holdDragKeys ?? carried;
-    for (const it of ITEMS) {
-        if (it.isLogo) {
-            if (typeof it.pack === 'number' && it.pack > 0) logos.add(it.pack);
-            continue;
-        }
-        if (moving.has(it.key) || !it.included) continue;
-        if (typeof it.pack === 'number' && it.pack > 0) {
-            counts.set(it.pack, (counts.get(it.pack) ?? 0) + 1);
-        }
-    }
-    dragPackCounts = counts;
-    dragLogoPacks = logos;
-}
-
 /** Record the run under the pointer and optionally live-move carried cards. */
 function aimAt(j: number, slot: number | undefined = undefined): void {
     const prevAim = aimedPack;
@@ -74,27 +55,29 @@ function aimAt(j: number, slot: number | undefined = undefined): void {
 
 const dragTarget = requireEl('dragTarget');
 function updateDragTarget(): void {
+    const sig = typeof aimedPack === 'number' ? `p:${aimedPack}` : 'u';
+    if (sig === lastTargetSig && !dragTarget.hidden) return;
+    lastTargetSig = sig;
     let label = 'Drop -> Unstamped';
     if (typeof aimedPack === 'number') {
         const pack = aimedPack;
         const keys = holdDragKeys ?? carried;
-        let movingIn = 0;
-        for (const k of keys) {
-            const idx = indexOfKey(k);
-            const it = idx >= 0 ? ITEMS[idx] : undefined;
-            if (it && !it.isLogo && (it.included || holdDragKeys?.has(k))) movingIn++;
-        }
-        if (!dragPackCounts) rebuildDragCounts();
+        // Count inferred members and the logo in the same proposed layout as canUnhold.
+        const items = ITEMS.map(it =>
+            keys.has(it.key) && !it.isLogo && (it.included || holdDragKeys?.has(it.key))
+                ? { ...it, pack, included: true }
+                : it,
+        );
         const used =
-            (dragPackCounts?.get(pack) ?? 0) +
-            movingIn +
-            Number(dragLogoPacks?.has(pack) || ITEMS.some(it => it.isLogo && it.pack == null));
+            (countsByPack(items).get(pack) ?? 0) +
+            Number(items.some(it => it.isLogo && (it.pack == null || it.pack === pack)));
         label = `Drop -> Pack ${pack} (${used}/${PER_SET})`;
     }
     if (dragTarget.textContent !== label) dragTarget.textContent = label;
     dragTarget.hidden = false;
 }
 function clearDragTarget(): void {
+    lastTargetSig = null;
     dragTarget.textContent = '';
     dragTarget.hidden = true;
 }
@@ -137,6 +120,7 @@ grid.addEventListener('dragstart', (e: DragEvent) => {
     dragKey = key;
     dragSnap = snapshot();
     aimedPack = undefined; // nothing aimed at yet in THIS drag
+    lastTargetSig = null;
     lastFlipKey = null;
     lastFlipAt = 0;
     lastPointerX = e.clientX;
@@ -153,7 +137,6 @@ grid.addEventListener('dragstart', (e: DragEvent) => {
         const n = cards.get(k);
         if (n) n.classList.add('drag');
     }
-    rebuildDragCounts();
     if (e.dataTransfer) {
         e.dataTransfer.effectAllowed = 'move';
         try {
@@ -240,6 +223,7 @@ function moveCarried(slot: number): void {
     if (next.every((x, i) => x === ITEMS[i])) return;
     ITEMS.length = 0;
     ITEMS.push(...next);
+    lastTargetSig = null;
     relayout();
 }
 
@@ -289,8 +273,7 @@ function endDrag(committed: boolean): void {
     dragKey = null;
     dragSnap = null;
     aimedPack = undefined;
-    dragPackCounts = null;
-    dragLogoPacks = null;
+    lastTargetSig = null;
     lastFlipKey = null;
     clearDropMark();
     clearDragTarget();

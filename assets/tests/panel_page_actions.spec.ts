@@ -41,7 +41,9 @@ test('test_panel_page_actions.DragAndDropOrdering.test_a_cancelled_drag_restores
 test('test_panel_page_actions.DragAndDropOrdering.test_the_pointer_side_decides_before_or_after', () => {
     const over = block(SCRIPT, "grid.addEventListener('dragover'", 'function moveCarried');
     assert.ok(over.includes('getBoundingClientRect'));
-    assert.ok(over.includes('(e.clientX > r.left + r.width / 2) ? j + 1 : j'));
+    assert.ok(over.includes('rel > 0.5'));
+    assert.ok(over.includes('HYST_PX') && over.includes('HYST_MS'));
+    assert.ok(over.includes('aimAt(j, after ? j + 1 : j)'));
 });
 
 test('test_panel_page_actions.DragAndDropOrdering.test_hovering_the_slot_the_run_already_holds_changes_nothing', () => {

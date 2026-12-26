@@ -12,8 +12,7 @@
 let dragKey = null;
 let dragSnap = null; // the order at dragstart: history on commit, restore on cancel
 let aimedPack;
-let dragPackCounts = null;
-let dragLogoPacks = null;
+let lastTargetSig = null;
 let lastFlipKey = null;
 let lastFlipAfter = false;
 let lastFlipAt = 0;
@@ -39,25 +38,6 @@ function markDropCard(card, after) {
         dropMarkEl = card;
     }
 }
-function rebuildDragCounts() {
-    const counts = new Map();
-    const logos = new Set();
-    const moving = holdDragKeys ?? carried;
-    for (const it of ITEMS) {
-        if (it.isLogo) {
-            if (typeof it.pack === 'number' && it.pack > 0)
-                logos.add(it.pack);
-            continue;
-        }
-        if (moving.has(it.key) || !it.included)
-            continue;
-        if (typeof it.pack === 'number' && it.pack > 0) {
-            counts.set(it.pack, (counts.get(it.pack) ?? 0) + 1);
-        }
-    }
-    dragPackCounts = counts;
-    dragLogoPacks = logos;
-}
 /** Record the run under the pointer and optionally live-move carried cards. */
 function aimAt(j, slot = undefined) {
     const prevAim = aimedPack;
@@ -72,22 +52,20 @@ function aimAt(j, slot = undefined) {
 }
 const dragTarget = requireEl('dragTarget');
 function updateDragTarget() {
+    const sig = typeof aimedPack === 'number' ? `p:${aimedPack}` : 'u';
+    if (sig === lastTargetSig && !dragTarget.hidden)
+        return;
+    lastTargetSig = sig;
     let label = 'Drop -> Unstamped';
     if (typeof aimedPack === 'number') {
         const pack = aimedPack;
         const keys = holdDragKeys ?? carried;
-        let movingIn = 0;
-        for (const k of keys) {
-            const idx = indexOfKey(k);
-            const it = idx >= 0 ? ITEMS[idx] : undefined;
-            if (it && !it.isLogo && (it.included || holdDragKeys?.has(k)))
-                movingIn++;
-        }
-        if (!dragPackCounts)
-            rebuildDragCounts();
-        const used = (dragPackCounts?.get(pack) ?? 0) +
-            movingIn +
-            Number(dragLogoPacks?.has(pack) || ITEMS.some(it => it.isLogo && it.pack == null));
+        // Count inferred members and the logo in the same proposed layout as canUnhold.
+        const items = ITEMS.map(it => keys.has(it.key) && !it.isLogo && (it.included || holdDragKeys?.has(it.key))
+            ? { ...it, pack, included: true }
+            : it);
+        const used = (countsByPack(items).get(pack) ?? 0) +
+            Number(items.some(it => it.isLogo && (it.pack == null || it.pack === pack)));
         label = `Drop -> Pack ${pack} (${used}/${PER_SET})`;
     }
     if (dragTarget.textContent !== label)
@@ -95,6 +73,7 @@ function updateDragTarget() {
     dragTarget.hidden = false;
 }
 function clearDragTarget() {
+    lastTargetSig = null;
     dragTarget.textContent = '';
     dragTarget.hidden = true;
 }
@@ -134,6 +113,7 @@ grid.addEventListener('dragstart', (e) => {
     dragKey = key;
     dragSnap = snapshot();
     aimedPack = undefined; // nothing aimed at yet in THIS drag
+    lastTargetSig = null;
     lastFlipKey = null;
     lastFlipAt = 0;
     lastPointerX = e.clientX;
@@ -150,7 +130,6 @@ grid.addEventListener('dragstart', (e) => {
         if (n)
             n.classList.add('drag');
     }
-    rebuildDragCounts();
     if (e.dataTransfer) {
         e.dataTransfer.effectAllowed = 'move';
         try {
@@ -246,6 +225,7 @@ function moveCarried(slot) {
         return;
     ITEMS.length = 0;
     ITEMS.push(...next);
+    lastTargetSig = null;
     relayout();
 }
 grid.addEventListener('drop', (e) => {
@@ -293,8 +273,7 @@ function endDrag(committed) {
     dragKey = null;
     dragSnap = null;
     aimedPack = undefined;
-    dragPackCounts = null;
-    dragLogoPacks = null;
+    lastTargetSig = null;
     lastFlipKey = null;
     clearDropMark();
     clearDragTarget();

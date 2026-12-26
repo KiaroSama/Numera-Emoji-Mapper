@@ -236,29 +236,34 @@ function allocate(): void {
     const preview = previewNode();
     if (preview instanceof HTMLImageElement) live = [preview];
     else if (mayAnimate(true)) {
-        // Reconcile visible cards and compute distances from cached row geometry
-        // to avoid forced per-card getBoundingClientRect() reads during allocation.
+        // Reconcile mounted visible cards from the virtual row model first so
+        // fast zooms/relayouts never leave animated cards stuck waiting on IO.
         const viewTop = scrollY + headerH;
         const viewBot = scrollY + innerHeight;
-        const cy = viewTop + (innerHeight - headerH) / 2;
-        const seen: [number, HTMLImageElement][] = [];
-        const cols = Math.max(1, G.cols || 1);
-        const colW = Math.max(1, innerW / cols);
         for (const row of rows) {
             if (row.sep) continue;
             const rTop = gridTop + row.top;
             if (rTop + row.h <= viewTop || rTop >= viewBot) continue;
-            const dy = rTop + row.h / 2 - cy;
-            const rowLen = row.indices.length;
-            for (let cIdx = 0; cIdx < rowLen; cIdx++) {
-                const k = row.indices[cIdx];
+            for (const k of row.indices) {
                 const c = cards.get(ITEMS[k].key);
                 const img = c?.querySelector<HTMLImageElement>('img[data-anim]');
-                if (!img || !img.isConnected) continue;
-                inView.add(img);
-                const dx = (cIdx + 0.5) * colW - innerW / 2;
-                seen.push([dx * dx + dy * dy, img]);
+                if (img) inView.add(img);
             }
+        }
+        // Read every rectangle first, then write: one layout, not one per card.
+        const cx = innerWidth / 2;
+        const cy = headerH + (innerHeight - headerH) / 2;
+        const seen: [number, HTMLImageElement][] = [];
+        for (const n of inView) {
+            if (!n.isConnected) {
+                forgetNode(n);
+                continue;
+            }
+            const r = n.getBoundingClientRect();
+            if (r.bottom <= headerH || r.top >= innerHeight) continue;
+            const dx = r.left + r.width / 2 - cx;
+            const dy = r.top + r.height / 2 - cy;
+            seen.push([dx * dx + dy * dy, n]);
         }
         if (seen.length > 1) seen.sort((a, b) => a[0] - b[0]);
         if (!ANIM_ALL && seen.length > ANIM_BUDGET) seen.length = ANIM_BUDGET;

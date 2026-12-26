@@ -145,7 +145,11 @@ test('test_panel_page_grid.ZoomFitsMoreOrLess.test_ctrl_wheel_and_ctrl_keys_are_
     const wheel = block(SCRIPT, "addEventListener('wheel'", '{ passive: false });');
     assert.ok(wheel.includes('if (!e.ctrlKey)'));
     assert.ok(wheel.includes('e.preventDefault();'), 'without it the browser zooms too');
-    const keys = block(SCRIPT, "addEventListener('keydown', (e) => {", '});');
+    const keys = block(
+        SCRIPT,
+        "addEventListener('keydown', (e) => {\n    if (!(e.ctrlKey || e.metaKey) || e.altKey)",
+        '});',
+    );
     for (const key of ["'='", "'-'", "'0'"]) {
         assert.ok(keys.includes(key));
     }
