@@ -14396,7 +14396,7 @@
         "file": "runtime/tests/baseline_panel_views_support/assets.rs",
         "target": "baseline_panel_views",
         "function": "assets::assets_the_icon_url_is_versioned_by_the_icon_itself",
-        "body_sha256": "a237aa6758f4d7f6267737e02cdae23291aeb202fdb4c32a1044494d29d36b44"
+        "body_sha256": "3d766ab658df6ffcd624b062f82ba61ab016bc52b637bcbf8ba3fa203eb501f4"
       }
     },
     {
@@ -14456,7 +14456,7 @@
         "file": "runtime/tests/baseline_panel_views_support/assets.rs",
         "target": "baseline_panel_views",
         "function": "assets::assets_the_version_is_the_scripts_content",
-        "body_sha256": "1fce958d693c6a68309b3fa6d0e685fdd9d43231a4c2d0d8ad90c450191e93af"
+        "body_sha256": "95290bb9869fd5473343c8977a9d619c98fecc7e396a9696b1086f7f0604edb3"
       }
     },
     {
