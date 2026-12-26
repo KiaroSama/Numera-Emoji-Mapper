@@ -94,6 +94,16 @@ pub fn copy_id(label: &str) -> String {
         String::new()
     }
 }
+pub fn copy_id_for_item(item: &Value, label: &str) -> String {
+    if let Some(raw) = item.get("custom_emoji_id").and_then(Value::as_str) {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() && trimmed.chars().all(crate::emoji_ids::decimal) {
+            return trimmed.into();
+        }
+    }
+    copy_id(label)
+}
+
 pub fn similarity(items: &[Value]) -> Result<Vec<Value>> {
     let mut formats = Vec::new();
     for item in items {
@@ -212,7 +222,7 @@ pub fn build(request: Value) -> Result<Value> {
         let label = first(item, "keywords")
             .or_else(|| first(item, "emojis"))
             .unwrap_or_else(|| key.chars().skip(2).take(8).collect());
-        let mut card = json!({"key":key,"fmt":string(item,"fmt")?,"label":label,"copyId":copy_id(&label),
+        let mut card = json!({"key":key,"fmt":string(item,"fmt")?,"label":label,"copyId":copy_id_for_item(item, &label),
             "emoji":first(item,"emojis").unwrap_or_default(),"included":item.get("included").and_then(Value::as_bool).ok_or("invalid inclusion")?});
         if let Some(sources) = item["sources"].as_array() {
             let source_sets = sources
@@ -241,7 +251,24 @@ pub fn build(request: Value) -> Result<Value> {
 
 #[cfg(test)]
 mod path_resolution_tests {
-    use super::resolve_media_path;
+    use super::{copy_id_for_item, resolve_media_path};
+    use serde_json::json;
+
+    #[test]
+    fn copy_id_prefers_published_custom_emoji_id_with_label_fallback() {
+        let published = json!({"custom_emoji_id": "5787539586083201101"});
+        assert_eq!(copy_id_for_item(&published, "logo"), "5787539586083201101");
+        assert_eq!(
+            copy_id_for_item(&published, "premium-id:5226660202035554522"),
+            "5787539586083201101"
+        );
+        let unpublished = json!({"custom_emoji_id": ""});
+        assert_eq!(
+            copy_id_for_item(&unpublished, "premium-id:5226660202035554522"),
+            "5226660202035554522"
+        );
+        assert_eq!(copy_id_for_item(&json!({}), "logo"), "");
+    }
 
     #[test]
     fn resolves_relative_catalog_paths_and_blocks_traversal() {

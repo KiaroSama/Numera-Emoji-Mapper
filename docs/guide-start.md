@@ -10,7 +10,7 @@ Two independent but related sides:
 | Side | Bots | Purpose |
 |------|------|---------|
 | **General / collector** | `GENERAL_BOT_TOKEN` (`@YourEmojiBot`) | build any pack, copy packs, extract IDs |
-| **Crypto coins** (`coins/`) | `TELEGRAM_BOT_TOKEN` (`@YourCoinEmojiBot`) | the coin-logo packs |
+| **Crypto coins** | `TELEGRAM_BOT_TOKEN` (`@YourCoinEmojiBot`) | the coin-logo packs |
 
 Supported custom-emoji formats: **static** (PNG/WEBP, 100×100), **animated**
 (`.tgs` = gzipped Lottie), **video** (`.webm`/VP9, ≤256 KB, ≤3 s).

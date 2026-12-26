@@ -1,5 +1,5 @@
-//! Asset cache keys retain the existing SHA-1 contract; not a security digest.
-use sha1::{Digest, Sha1};
+//! Asset cache keys use truncated SHA-256 hex digests for content versioning.
+use sha2::{Digest, Sha256};
 use std::{
     path::{Path, PathBuf},
     sync::Mutex,
@@ -64,11 +64,11 @@ pub fn versions(root: &Path) -> std::io::Result<(String, String)> {
         })
         .collect::<std::io::Result<Vec<_>>>()?
         .join("\n");
-    let script = Sha1::digest(text.as_bytes())
+    let script = Sha256::digest(text.as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect::<String>();
-    let icon = Sha1::digest(std::fs::read(assets.join("logo-128.png"))?)
+    let icon = Sha256::digest(std::fs::read(assets.join("logo-128.png"))?)
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect::<String>();

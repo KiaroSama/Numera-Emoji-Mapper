@@ -29,10 +29,10 @@ fn assets_the_page_loads_every_script_in_order_and_versioned() {
 // OriginalID: test_panel_assets.ThePanelScriptsShip.test_the_version_is_the_scripts_content
 #[test]
 fn assets_the_version_is_the_scripts_content() {
-    use sha1::Digest;
+    use sha2::Digest;
     let root = support::project();
     let script = support::scripts(&root);
-    let expected = sha1::Sha1::digest(script.as_bytes())
+    let expected = sha2::Sha256::digest(script.as_bytes())
         .iter()
         .map(|x| format!("{x:02x}"))
         .collect::<String>();
@@ -54,9 +54,9 @@ fn assets_the_version_is_the_scripts_content() {
 // OriginalID: test_panel_assets.ThePanelScriptsShip.test_the_icon_url_is_versioned_by_the_icon_itself
 #[test]
 fn assets_the_icon_url_is_versioned_by_the_icon_itself() {
-    use sha1::Digest;
+    use sha2::Digest;
     let root = support::project();
-    let expected = sha1::Sha1::digest(std::fs::read(root.join("assets/logo-128.png")).unwrap())
+    let expected = sha2::Sha256::digest(std::fs::read(root.join("assets/logo-128.png")).unwrap())
         .iter()
         .map(|x| format!("{x:02x}"))
         .collect::<String>();

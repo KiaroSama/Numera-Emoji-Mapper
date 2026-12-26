@@ -10,7 +10,7 @@ declare const STALE: string;
 declare const PER_SET: number;
 
 type MediaFormat = 'static' | 'animated' | 'video';
-type Backdrop = 'checker' | 'light' | 'dark' | 'gray';
+type Backdrop = 'checker' | 'light' | 'dark' | 'gray' | 'black' | 'white' | 'custom';
 type PackRef = number | `new:${number}` | null;
 type FilterField = 'format' | 'status';
 

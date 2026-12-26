@@ -16,41 +16,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, test } from 'node:test';
 
-interface LauncherParameters {
-    Check?: boolean;
-    CommandArguments?: string[];
-}
-
-interface SetupOptions {
-    console?: boolean;
-    redirected?: 'Input' | 'Output' | 'Error';
-    missingBinary?: boolean;
-    failedLogDirectory?: boolean;
-    nativePreference?: boolean;
-    parent?: string | null;
-}
-
-interface CaseData {
-    Script: string;
-    Directory: string;
-    Parameters: LauncherParameters;
-    NativePreference: boolean;
-    Parent?: string | null;
-}
-
-interface CaseContext {
-    dir: string;
-    data: CaseData;
-    env: Record<string, string>;
-}
-
-interface InvokeResult {
-    status: number | null;
-    signal: NodeJS.Signals | null;
-    stdout: string;
-    stderr: string;
-    output: string;
-}
+import type {
+    LauncherParameters,
+    SetupOptions,
+    CaseData,
+    CaseContext,
+    InvokeResult,
+} from './fixtures/launcher-types.ts';
 
 const project = fileURLToPath(new URL('../../', import.meta.url));
 const launcher = path.join(project, 'run.ps1');

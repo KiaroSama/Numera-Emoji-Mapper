@@ -138,16 +138,27 @@ button:focus-visible{outline:2px solid var(--neon2);outline-offset:2px}
 .thumb{width:9em;height:9em;margin:.25em auto .33em;border-radius:.83em;display:flex;
   align-items:center;justify-content:center;overflow:hidden;
   outline:.17em solid var(--fmt,#2b6f7d);outline-offset:.17em;
-  box-shadow:inset 0 0 0 1px #00000026}
+  box-shadow:inset 0 0 0 1px #00000026;contain:layout style paint}
 /* Backdrops so black / hollow / faint emoji are all visible. Default = checker.
-   Dark-friendly mid-slate checker: light enough to reveal black/hollow emoji,
-   dark enough to reveal faint/white emoji, while matching the dark panel. */
-/* One gradient layer, the same pixels as the four it replaced: measured, the
-   four-layer checkerboard cost ~35 % on frame p95 while scrolling at 40 %. */
+   One gradient layer keeps the exact checkerboard pixels while staying fast. */
 body.bg-checker .thumb{background:#828c9a repeating-conic-gradient(#464e5a 0 25%,#828c9a 0 50%) 0 0/16px 16px}
+body.bg-black .thumb{background:#000}
+body.bg-white .thumb{background:#fff}
 body.bg-light .thumb{background:#f4f6f9}
 body.bg-dark  .thumb{background:#0a0e16}
 body.bg-gray  .thumb{background:#808a96}
+body.bg-custom .thumb{background:var(--thumb-custom-bg,#1e293b)}
+.bg-group{display:inline-flex;align-items:center;gap:4px;padding:2px;border:1px solid var(--line2);border-radius:9px;background:#0a101b}
+.bg-group button{padding:4px 7px;font-size:12px;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--muted)}
+.bg-group button[aria-pressed="true"]{border-color:var(--neon2);color:var(--ink);background:#122436}
+#bgCustom{width:26px;height:24px;padding:0;border:1px solid var(--line2);border-radius:6px;background:transparent;cursor:pointer}
+.card.drop-before{box-shadow:-4px 0 0 var(--neon2)}
+.card.drop-after{box-shadow:4px 0 0 var(--neon2)}
+.id-chip{display:inline-block;margin-top:.2em;padding:.12em .42em;font-size:.78em;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+  border-radius:.45em;border:1px solid var(--line2);background:#0c1421;color:#93c5fd;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.id-chip:hover,.id-mini:hover{border-color:var(--neon2);color:var(--ink)}
+.id-mini{position:absolute;top:0;left:0;font-size:10px;line-height:1;padding:2px 4px;border-radius:5px;
+  border:1px solid var(--line2);background:#0c1421;color:#93c5fd;cursor:pointer}
 .thumb img,.thumb video{width:8.67em;height:8.67em;object-fit:contain;display:block}
 /* The holding tray: a full-width row inside the sticky header (same trick as
    .status below), so it is reachable while dragging from anywhere in a
@@ -335,20 +346,27 @@ body.compact .glyph,body.compact .lbl,body.compact .sub{display:none}
     <button type="button" id="zoomIn" aria-label="Zoom in" aria-keyshortcuts="Control+=" title="Zoom in: bigger cards (Ctrl+wheel up, Ctrl+plus)">+ (Ctrl++)</button>
     <span class="sep" aria-hidden="true"></span>
     <button type="button" id="all">Select all</button>
-    <button type="button" id="none">Deselect all</button>
+    <button type="button" id="none" aria-keyshortcuts="Control+d" title="Deselect all cards, or clear picks in Selection mode (Ctrl+D)">Deselect all (Ctrl+D)</button>
     <button type="button" id="inv">Invert</button>
-    <button type="button" id="bg" title="Switch preview backdrop so black / hollow / faint emoji are visible">Backdrop: Checker</button>
-    <button type="button" id="anim" class="switch" aria-pressed="true" title="Freeze every animation on their first frame. The lightest the panel gets -- nothing is decoding."><span class="knob" aria-hidden="true"></span><span id="animLabel">Animation: On</span></button>
-    <button type="button" id="animHover" class="switch" aria-pressed="false" title="Keep every card still until you hover or focus it. Lightest interactive mode for sorting."><span class="knob" aria-hidden="true"></span><span id="animHoverLabel">Hover only: Off</span></button>
-    <button type="button" id="animAll" class="switch" aria-pressed="true" title="Animate every visible card. Turn off to cap playback at the 24 nearest the centre."><span class="knob" aria-hidden="true"></span><span id="animAllLabel">All visible: On</span></button>
-    <button type="button" id="videoReal" class="switch" aria-pressed="false" title="Play the original video files instead of light previews. Heavier."><span class="knob" aria-hidden="true"></span><span id="videoRealLabel">Real video: Off</span></button>
-    <button type="button" id="selmode" class="switch" aria-pressed="false" title="Pick several emoji and move them together. Drag from a pick box to select a run; drag a picked card to carry the whole set."><span class="knob" aria-hidden="true"></span><span id="selLabel">Selection: Off</span></button>
-    <button type="button" id="toHold" aria-keyshortcuts="h" title="Move every picked emoji to the holding area (excluded from the next publish, kept for later; H on a focused card)">&#8594; Hold (H)</button>
+    <button type="button" id="bg" title="Cycle preview backdrop">Backdrop: Checker</button>
+    <span class="bg-group" role="group" aria-label="Emoji backdrop color">
+      <button type="button" data-bg="checker" aria-pressed="true" title="Checkerboard backdrop">Checker</button>
+      <button type="button" data-bg="black" aria-pressed="false" title="Black backdrop">Black</button>
+      <button type="button" data-bg="white" aria-pressed="false" title="White backdrop">White</button>
+      <button type="button" data-bg="gray" aria-pressed="false" title="Gray backdrop">Gray</button>
+      <input type="color" id="bgCustom" value="#1e293b" aria-label="Custom backdrop color" title="Pick any custom preview backdrop color">
+    </span>
+    <button type="button" id="anim" class="switch" aria-pressed="true" title="Play or freeze animations on frame 0."><span class="knob" aria-hidden="true"></span><span id="animLabel">Animation: On</span></button>
+    <button type="button" id="animHover" class="switch" aria-pressed="false" title="Keep cards still until hover or focus."><span class="knob" aria-hidden="true"></span><span id="animHoverLabel">Hover only: Off</span></button>
+    <button type="button" id="animAll" class="switch" aria-pressed="true" title="Animate every visible card. Turn off to cap playback at 24 near the centre."><span class="knob" aria-hidden="true"></span><span id="animAllLabel">All visible: On</span></button>
+    <button type="button" id="videoReal" class="switch" aria-pressed="false" title="Play original .webm files instead of light WebP previews."><span class="knob" aria-hidden="true"></span><span id="videoRealLabel">Real video: Off</span></button>
+    <button type="button" id="selmode" class="switch" aria-pressed="false" title="Pick several emoji and drag them together."><span class="knob" aria-hidden="true"></span><span id="selLabel">Selection: Off</span></button>
+    <button type="button" id="toHold" aria-keyshortcuts="h" title="Move picked emoji to Holding (or press H on a focused card)">&#8594; Hold (H)</button>
   </div>
   <div class="hright"><button type="button" id="save" class="primary">Save selection</button></div>
   <div class="status count"><b id="selCount">0</b>&nbsp;/ <span id="totCount">0</span> selected
     <span>· Playing: <b id="playingCount">0</b></span>
-    <span class="hint">· click = toggle · drag = reorder · click id = copy · Ctrl+wheel = zoom</span>
+    <span class="hint">· click = toggle · drag = reorder · Esc = cancel drag · Ctrl+D = deselect · click id = copy · Ctrl+wheel = zoom</span>
     <span id="hiddenNote" class="hint"></span>
     <span id="staleNote" class="warn"></span>
     <span id="capWarn" class="warn" style="display:none"></span>

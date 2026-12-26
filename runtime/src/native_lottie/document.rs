@@ -36,7 +36,7 @@ impl Document {
             return Err(LottieError::media("Lottie exceeds asset count limit"));
         }
         let (mut count, mut encoded, mut pixels) = (0, 0_u64, 0_u64);
-        // rlottie's parser loads only the flat root assets array. PNG/JPEG payloads
+        // The Lottie parser loads only the flat root assets array. PNG/JPEG payloads
         // cannot contain nested image references, so this walk has fixed depth.
         for asset in assets {
             let Node::Object(fields) = asset else {

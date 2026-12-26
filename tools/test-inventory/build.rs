@@ -2,8 +2,13 @@ use std::{path::Path, process::Command};
 
 fn main() {
     println!("cargo:rerun-if-env-changed=RUSTC");
-    let compiler = std::env::var_os("RUSTC").expect("Cargo selects the actual compiler");
-    let output = Command::new(compiler)
+    let compiler_raw = std::env::var_os("RUSTC").expect("Cargo selects the actual compiler");
+    let compiler_path = std::path::PathBuf::from(&compiler_raw);
+    assert!(
+        !compiler_raw.is_empty() && !compiler_path.to_string_lossy().contains('\0'),
+        "RUSTC path must be non-empty and free of NUL bytes"
+    );
+    let output = Command::new(&compiler_path)
         .args(["--print", "sysroot"])
         .output()
         .expect("inspect actual compiler sysroot");

@@ -11,7 +11,7 @@ use std::sync::{
 use tokio::sync::{Mutex, Semaphore};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
-const MEM_CACHE_MAX_BYTES: usize = 32 * 1024 * 1024;
+const MEM_CACHE_MAX_BYTES: usize = 16 * 1024 * 1024;
 const MEM_CACHE_MAX_ENTRY: usize = 2 * 1024 * 1024;
 
 #[derive(Default)]
@@ -42,12 +42,15 @@ pub(crate) fn file_stamp(path: &Path) -> Option<(u64, u128)> {
 pub(crate) fn read_file_cached(path: &Path) -> Result<(Vec<u8>, u64, u128), String> {
     let (len, mtime) = file_stamp(path).ok_or_else(|| "file not found".to_owned())?;
     if len as usize <= MEM_CACHE_MAX_ENTRY
-        && let Ok(cache) = mem_cache().lock()
+        && let Ok(mut cache) = mem_cache().lock()
         && let Some((c_len, c_mtime, data)) = cache.entries.get(path)
         && *c_len == len
         && *c_mtime == mtime
     {
-        return Ok((data.to_vec(), len, mtime));
+        let out = data.to_vec();
+        cache.order.retain(|p| p != path);
+        cache.order.push_back(path.to_path_buf());
+        return Ok((out, len, mtime));
     }
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     if bytes.len() <= MEM_CACHE_MAX_ENTRY
@@ -175,6 +178,18 @@ impl<M: MediaCodec> Previews<M> {
             }
         }
         serde_json::json!({"rendered":rendered,"cached":cached,"failed":failed})
+    }
+    pub fn preview_etag(
+        &self,
+        key: &str,
+        source: &Path,
+        fps: u64,
+        still: bool,
+        size: u64,
+    ) -> Option<String> {
+        let dest = destination_path(&self.cache, key, source, fps, still, size).ok()?;
+        let (len, mtime) = file_stamp(&dest)?;
+        Some(format!("\"{len:x}-{mtime:x}\""))
     }
     pub async fn bytes(
         &self,

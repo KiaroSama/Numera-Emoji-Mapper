@@ -176,193 +176,193 @@
   {
     "original": "test_panel_curation.CurationControls.test_toolbar_does_not_cover_brand_or_save_at_desktop_widths",
     "test_file": "panel_curation.spec.ts",
-    "line": 12,
+    "line": 19,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.CurationControls.test_shift_hold_unhold_and_history_restore_the_whole_gesture",
     "test_file": "panel_curation.spec.ts",
-    "line": 27,
+    "line": 54,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.CurationControls.test_several_held_emoji_are_picked_and_come_back_in_one_gesture",
     "test_file": "panel_curation.spec.ts",
-    "line": 72,
+    "line": 116,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.CurationControls.test_a_held_emoji_joins_the_pack_it_is_dropped_into",
     "test_file": "panel_curation.spec.ts",
-    "line": 89,
+    "line": 141,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.CurationControls.test_a_full_destination_pack_refuses_the_drop_and_points_at_the_tray",
     "test_file": "panel_curation.spec.ts",
-    "line": 140,
+    "line": 201,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.CurationControls.test_unhold_all_refuses_a_full_original_pack_without_partial_changes",
     "test_file": "panel_curation.spec.ts",
-    "line": 170,
+    "line": 247,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.CurationControls.test_reset_uses_the_submitted_save_and_is_itself_undoable",
     "test_file": "panel_curation.spec.ts",
-    "line": 182,
+    "line": 264,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.CurationControls.test_hold_save_and_reload_use_the_real_server_and_catalog",
     "test_file": "panel_curation.spec.ts",
-    "line": 221,
+    "line": 309,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.CurationControls.test_native_drag_history_and_unhold_restore_the_original_slot",
     "test_file": "panel_curation.spec.ts",
-    "line": 254,
+    "line": 354,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.TheHoldTrayIsSelectableByHand.test_an_unselected_tick_is_empty_and_only_a_selected_one_shows_a_check",
     "test_file": "panel_curation.spec.ts",
-    "line": 272,
+    "line": 383,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.TheHoldTrayIsSelectableByHand.test_clicking_a_cards_face_selects_it_and_shift_takes_the_range",
     "test_file": "panel_curation.spec.ts",
-    "line": 286,
+    "line": 402,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.TheHoldTrayIsSelectableByHand.test_one_click_on_the_box_toggles_once_not_twice",
     "test_file": "panel_curation.spec.ts",
-    "line": 297,
+    "line": 422,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.TheHoldTrayIsSelectableByHand.test_unhold_does_not_disturb_the_selection",
     "test_file": "panel_curation.spec.ts",
-    "line": 305,
+    "line": 432,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.TheHoldTrayIsSelectableByHand.test_outside_selection_mode_a_click_selects_nothing",
     "test_file": "panel_curation.spec.ts",
-    "line": 317,
+    "line": 450,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.TheHoldTrayIsSelectableByHand.test_a_drag_from_the_tray_carries_every_selected_emoji",
     "test_file": "panel_curation.spec.ts",
-    "line": 326,
+    "line": 461,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.TheHoldTrayIsSelectableByHand.test_dragging_an_unselected_held_card_carries_only_itself",
     "test_file": "panel_curation.spec.ts",
-    "line": 339,
+    "line": 486,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.TheHoldTrayIsSelectableByHand.test_a_card_dropped_from_the_tray_into_the_grid_leaves_the_tray",
     "test_file": "panel_curation.spec.ts",
-    "line": 350,
+    "line": 502,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.ALargeTrayIsWindowed.test_a_large_tray_mounts_only_what_is_in_view",
-    "test_file": "panel_curation.spec.ts",
-    "line": 365,
+    "test_file": "panel_curation_selection.spec.ts",
+    "line": 19,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.ALargeTrayIsWindowed.test_shift_range_picks_across_unmounted_tray_cards",
-    "test_file": "panel_curation.spec.ts",
-    "line": 372,
+    "test_file": "panel_curation_selection.spec.ts",
+    "line": 28,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.ALargeTrayIsWindowed.test_picking_a_run_touches_each_card_once",
-    "test_file": "panel_curation.spec.ts",
-    "line": 381,
+    "test_file": "panel_curation_selection.spec.ts",
+    "line": 39,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.AnExportedDraftComesBack.test_a_draft_is_applied_without_saving_and_can_be_undone",
-    "test_file": "panel_curation.spec.ts",
-    "line": 402,
+    "test_file": "panel_curation_selection.spec.ts",
+    "line": 72,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.AnExportedDraftComesBack.test_an_unknown_version_is_refused",
-    "test_file": "panel_curation.spec.ts",
-    "line": 489,
+    "test_file": "panel_curation_selection.spec.ts",
+    "line": 227,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.ADroppedEmojiJoinsThePackItWasAimedAt.test_a_drop_on_a_packs_first_card_joins_that_pack_not_the_one_above",
-    "test_file": "panel_curation.spec.ts",
-    "line": 499,
+    "test_file": "panel_curation_selection.spec.ts",
+    "line": 241,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.ADroppedEmojiJoinsThePackItWasAimedAt.test_a_grid_to_grid_move_re_stamps_and_does_not_split_the_pack",
-    "test_file": "panel_curation.spec.ts",
-    "line": 528,
+    "test_file": "panel_curation_selection.spec.ts",
+    "line": 275,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.ADroppedEmojiJoinsThePackItWasAimedAt.test_a_drop_that_aimed_at_nothing_stamps_nothing",
-    "test_file": "panel_curation.spec.ts",
-    "line": 552,
+    "test_file": "panel_curation_selection.spec.ts",
+    "line": 366,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.ADroppedEmojiJoinsThePackItWasAimedAt.test_a_drop_into_a_run_with_no_pack_number_invents_no_number",
-    "test_file": "panel_curation.spec.ts",
-    "line": 570,
+    "test_file": "panel_curation_selection.spec.ts",
+    "line": 389,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.TheGridIsSelectableByClick.test_clicking_a_cards_face_selects_it_and_shift_takes_the_range",
-    "test_file": "panel_curation.spec.ts",
-    "line": 593,
+    "test_file": "panel_curation_selection.spec.ts",
+    "line": 414,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.TheGridIsSelectableByClick.test_a_click_on_the_box_still_toggles_exactly_once",
-    "test_file": "panel_curation.spec.ts",
-    "line": 602,
+    "test_file": "panel_curation_selection.spec.ts",
+    "line": 432,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.TheGridIsSelectableByClick.test_outside_selection_mode_a_click_still_toggles_what_ships",
-    "test_file": "panel_curation.spec.ts",
-    "line": 611,
+    "test_file": "panel_curation_selection.spec.ts",
+    "line": 443,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.TheGridIsSelectableByClick.test_the_brand_logo_is_never_picked",
-    "test_file": "panel_curation.spec.ts",
-    "line": 618,
+    "test_file": "panel_curation_selection.spec.ts",
+    "line": 456,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.APickedCardWearsAMovingRing.test_only_a_picked_card_carries_the_ring_and_it_runs",
-    "test_file": "panel_curation.spec.ts",
-    "line": 625,
+    "test_file": "panel_curation_selection.spec.ts",
+    "line": 465,
     "type": "browser"
   },
   {
     "original": "test_panel_curation.APickedCardWearsAMovingRing.test_a_picked_held_card_carries_the_same_ring",
-    "test_file": "panel_curation.spec.ts",
-    "line": 637,
+    "test_file": "panel_curation_selection.spec.ts",
+    "line": 479,
     "type": "browser"
   },
   {

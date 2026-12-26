@@ -15,9 +15,66 @@ pub fn resolve(data_dir: &Path, stored: &str, project_root: &Path) -> PathBuf {
     }
     let path = Path::new(stored);
     if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        project_root.join(path)
+        return path.to_path_buf();
+    }
+    let project_path = project_root.join(path);
+    if project_path.exists() {
+        return project_path;
+    }
+    if let Some(data_path) = safe_data_relative(data_dir, stored)
+        && data_path.exists()
+    {
+        return data_path;
+    }
+    project_path
+}
+
+fn safe_data_relative(data_dir: &Path, stored: &str) -> Option<PathBuf> {
+    if stored.is_empty() || stored.contains('\0') {
+        return None;
+    }
+    let normalized = stored.replace('\\', "/");
+    let mut clean = PathBuf::new();
+    for component in Path::new(&normalized).components() {
+        match component {
+            Component::CurDir => {}
+            Component::Normal(part) => clean.push(part),
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    (!clean.as_os_str().is_empty()).then(|| data_dir.join(clean))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve;
+
+    #[test]
+    fn resolves_project_relative_bare_data_relative_and_blocks_traversal() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("collection");
+        let nested = data.join("media").join("static");
+        std::fs::create_dir_all(&nested).unwrap();
+        let sample = nested.join("sample.png");
+        std::fs::write(&sample, b"png").unwrap();
+
+        let proj_file = root.path().join("legacy.png");
+        std::fs::write(&proj_file, b"legacy").unwrap();
+
+        assert_eq!(
+            resolve(data.as_path(), "legacy.png", root.path()),
+            proj_file
+        );
+        assert_eq!(
+            resolve(data.as_path(), r"media\static\sample.png", root.path()),
+            sample
+        );
+        assert_eq!(
+            resolve(data.as_path(), "./media/static/sample.png", root.path()),
+            data.join("media/static/sample.png")
+        );
+        let escaped = resolve(data.as_path(), r"..\legacy.png", root.path());
+        assert!(!escaped.starts_with(&data));
     }
 }
 

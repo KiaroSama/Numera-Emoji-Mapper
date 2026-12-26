@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 3.9.0 (2026-12-26)
+
+- **Panel emoji IDs:** `panel_view::copy_id_for_item()` now prefers the published `custom_emoji_id` and falls back to `premium-id:` labels. Normal cards show a clickable ID chip when the label is not already an ID, compact zoom (`< 75%`) keeps an `ID` copy button in the card header, and search matches pasted IDs.
+- **Drag and drop:** Added pointer hysteresis/deadband to stop live-reorder jitter, nearest-card resolution for gaps and row tails, precomputed pack counts on `dragstart`, sticky-header-aware auto-scroll, insertion markers, and `Escape` cancel.
+- **Backdrops and shortcuts:** Added direct `Checker`, `Black`, `White`, and `Gray` backdrop buttons plus a custom color picker while keeping the cycling `#bg` button intact. Added `Ctrl+D` (`Cmd+D` on macOS) to deselect all cards, or clear picks in Selection mode.
+- **Memory and HTTP cache:** Cleared detached `<img>` sources on card unmount, computed visible animation distances from cached row geometry, added `contain: layout style paint` on `.thumb`, shrank the backend in-memory cache to a 16 MiB LRU, and added `ETag`/`If-None-Match` (`304`) to `/preview/...`.
+- **Paths and security:** Added a safe `data_dir` fallback in `runtime/src/paths.rs::resolve()` for bare relative paths without `./`, switched `asset_version.rs` from SHA-1 to truncated SHA-256 (dropping the `sha1` crate), replaced chained `.replaceAll()` HTML escaping in `worker/src/telegram.ts` with a single-pass map, and added path/executable guards in build scripts and CI helpers.
+- **Dependencies and structure:** Updated `tar` (`0.4.47`), `proc-macro2` (`1.0.108`), `@cloudflare/oxlint-config` (`0.4.0`), `@cloudflare/workers-types` (`5.20261223.1`), and `taiki-e/install-action` (`v2.91.9`). Kept `windows-sys` at `=0.61.2`. Split zoom/keyboard helpers out of `panel-grid.ts`, split `panel_curation.spec.ts`, and extracted `launcher-process.ts` types so every tracked code and test file stays within 800 lines.
+
 ## [Unreleased]
 
 ## [3.8.0] - 2026-12-23

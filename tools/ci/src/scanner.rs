@@ -332,16 +332,25 @@ fn write_binary(executable: Option<Vec<u8>>, binary: &Path) -> Result<()> {
 pub fn git_proxy() -> Result<u8> {
     let arguments = std::env::args_os().skip(1).collect::<Vec<_>>();
     let history = arguments.get(2).is_some_and(|argument| argument == "log");
-    let status = Command::new(environment("GITLEAKS_REAL_GIT")?)
+    let real_git = std::path::PathBuf::from(environment("GITLEAKS_REAL_GIT")?);
+    if !real_git.is_absolute() || !real_git.is_file() {
+        return Err("The verified Git executable path is invalid.");
+    }
+    let status = Command::new(&real_git)
         .args(&arguments)
         .status()
         .map_err(|_| "The verified Git child could not complete.")?;
     if history {
-        fs::write(
-            environment("GITLEAKS_GIT_STATUS")?,
-            status.code().unwrap_or(1).to_string(),
-        )
-        .map_err(|_| "The Git-history status could not be recorded.")?;
+        let status_path = std::path::PathBuf::from(environment("GITLEAKS_GIT_STATUS")?);
+        if status_path.as_os_str().is_empty()
+            || status_path
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+        {
+            return Err("The Git-history status path is invalid.");
+        }
+        fs::write(&status_path, status.code().unwrap_or(1).to_string())
+            .map_err(|_| "The Git-history status could not be recorded.")?;
         if !status.success() {
             return Err("The Git-history child did not complete successfully.");
         }

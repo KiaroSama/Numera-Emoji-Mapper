@@ -11,22 +11,54 @@
 // about, because the grid is never anything but ITEMS drawn.
 let dragKey = null;
 let dragSnap = null; // the order at dragstart: history on commit, restore on cancel
-// The pack the pointer is AIMING at -- never the one the card comes to rest
-// above. Those two differ at every pack boundary: dropping on pack 4's FIRST
-// card puts the emoji above it, so reading the list afterwards always answers
-// "pack 3", which is where a held emoji actually landed (measured). A
-// grid-to-grid drag was worse: it never re-stamped at all, so a card moved into
-// pack 4 kept pack 1 and cut pack 4 in two.
-// `undefined` means no card was ever under the pointer, and then nothing is
-// stamped: a destination nobody aimed at is not a destination.
 let aimedPack;
-/** Record the run under the pointer.
- *
- *  `j + 1` because `runPackAt` scans backwards from `index - 1`: this makes the
- *  AIMED card itself the first candidate, and falls through to its neighbours
- *  only when it carries no pack number of its own. A named function rather than
- *  an inline assignment because a test has no pointer -- it calls this and
- *  exercises the real arithmetic instead of copying it. */
+let dragPackCounts = null;
+let dragLogoPacks = null;
+let lastFlipKey = null;
+let lastFlipAfter = false;
+let lastFlipAt = 0;
+let lastPointerX = 0;
+let lastPointerY = 0;
+let dropMarkEl = null;
+const HYST_MS = 75;
+const HYST_PX = 8;
+function clearDropMark() {
+    if (dropMarkEl) {
+        dropMarkEl.classList.remove('drop-before', 'drop-after');
+        dropMarkEl = null;
+    }
+}
+function markDropCard(card, after) {
+    if (dropMarkEl === card &&
+        (!card || card.classList.contains(after ? 'drop-after' : 'drop-before'))) {
+        return;
+    }
+    clearDropMark();
+    if (card) {
+        card.classList.add(after ? 'drop-after' : 'drop-before');
+        dropMarkEl = card;
+    }
+}
+function rebuildDragCounts() {
+    const counts = new Map();
+    const logos = new Set();
+    const moving = holdDragKeys ?? carried;
+    for (const it of ITEMS) {
+        if (it.isLogo) {
+            if (typeof it.pack === 'number' && it.pack > 0)
+                logos.add(it.pack);
+            continue;
+        }
+        if (moving.has(it.key) || !it.included)
+            continue;
+        if (typeof it.pack === 'number' && it.pack > 0) {
+            counts.set(it.pack, (counts.get(it.pack) ?? 0) + 1);
+        }
+    }
+    dragPackCounts = counts;
+    dragLogoPacks = logos;
+}
+/** Record the run under the pointer and optionally live-move carried cards. */
 function aimAt(j, slot = undefined) {
     const prevAim = aimedPack;
     aimedPack = runPackAt(j + 1, carried);
@@ -44,12 +76,18 @@ function updateDragTarget() {
     if (typeof aimedPack === 'number') {
         const pack = aimedPack;
         const keys = holdDragKeys ?? carried;
-        // Count inferred members and the logo in the same proposed layout as canUnhold.
-        const items = ITEMS.map(it => keys.has(it.key) && !it.isLogo && (it.included || holdDragKeys?.has(it.key))
-            ? { ...it, pack, included: true }
-            : it);
-        const used = (countsByPack(items).get(pack) ?? 0) +
-            Number(items.some(it => it.isLogo && (it.pack == null || it.pack === pack)));
+        let movingIn = 0;
+        for (const k of keys) {
+            const idx = indexOfKey(k);
+            const it = idx >= 0 ? ITEMS[idx] : undefined;
+            if (it && !it.isLogo && (it.included || holdDragKeys?.has(k)))
+                movingIn++;
+        }
+        if (!dragPackCounts)
+            rebuildDragCounts();
+        const used = (dragPackCounts?.get(pack) ?? 0) +
+            movingIn +
+            Number(dragLogoPacks?.has(pack) || ITEMS.some(it => it.isLogo && it.pack == null));
         label = `Drop -> Pack ${pack} (${used}/${PER_SET})`;
     }
     if (dragTarget.textContent !== label)
@@ -60,6 +98,27 @@ function clearDragTarget() {
     dragTarget.textContent = '';
     dragTarget.hidden = true;
 }
+function nearestCardForGap(x, y) {
+    let best = null;
+    for (const [k, node] of cards) {
+        if (carried.has(k))
+            continue;
+        const r = node.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0)
+            continue;
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const dy = Math.abs(y - cy);
+        const dx = Math.abs(x - cx);
+        const dist = dy * 2.5 + dx;
+        if (!best || dist < best.dist) {
+            const j = indexOfKey(k);
+            if (j >= 0)
+                best = { card: node, key: k, j, after: x > cx, dist };
+        }
+    }
+    return best;
+}
 grid.addEventListener('dragstart', (e) => {
     const card = e.target instanceof Element ? e.target.closest('.card') : null;
     if (!card || filtersActive()) {
@@ -67,7 +126,7 @@ grid.addEventListener('dragstart', (e) => {
         return;
     }
     const key = card.dataset.key;
-    const it = key ? ITEMS.find(x => x.key === key) : undefined;
+    const it = key ? ITEMS[indexOfKey(key)] : undefined;
     if (!key || !it || it.isLogo) {
         e.preventDefault();
         return;
@@ -75,6 +134,10 @@ grid.addEventListener('dragstart', (e) => {
     dragKey = key;
     dragSnap = snapshot();
     aimedPack = undefined; // nothing aimed at yet in THIS drag
+    lastFlipKey = null;
+    lastFlipAt = 0;
+    lastPointerX = e.clientX;
+    lastPointerY = e.clientY;
     // Dragging a PICKED card carries the whole set; dragging an unpicked one is
     // the single-card gesture that has always been here, untouched.
     carried.clear();
@@ -87,6 +150,7 @@ grid.addEventListener('dragstart', (e) => {
         if (n)
             n.classList.add('drag');
     }
+    rebuildDragCounts();
     if (e.dataTransfer) {
         e.dataTransfer.effectAllowed = 'move';
         try {
@@ -106,34 +170,60 @@ grid.addEventListener('dragover', (e) => {
     if (sep && sep.dataset.at) {
         const at = Number(sep.dataset.at);
         if (Number.isSafeInteger(at) && at >= 0 && at < ITEMS.length) {
+            clearDropMark();
             aimAt(at, ITEMS[at].isLogo ? at + 1 : at);
         }
         return;
     }
-    const card = target?.closest('.card') ?? null;
-    const key = card?.dataset.key;
-    if (!card || !key || carried.has(key))
-        return; // over a card being carried
-    const j = indexOfKey(key);
-    if (j < 0)
-        return;
+    let card = target?.closest('.card') ?? null;
+    let key = card?.dataset.key;
+    let after;
+    let j;
+    if (!card || !key) {
+        const hit = nearestCardForGap(e.clientX, e.clientY);
+        if (!hit)
+            return;
+        card = hit.card;
+        key = hit.key;
+        j = hit.j;
+        after = hit.after;
+    }
+    else {
+        if (carried.has(key))
+            return;
+        j = indexOfKey(key);
+        if (j < 0)
+            return;
+        const r = card.getBoundingClientRect();
+        const rel = r.width > 0 ? (e.clientX - r.left) / r.width : 0.5;
+        after = rel > 0.5;
+        // Inner deadband + short cooldown stops oscillation after live reorder.
+        if (key === lastFlipKey && after !== lastFlipAfter) {
+            const moved = Math.hypot(e.clientX - lastPointerX, e.clientY - lastPointerY);
+            const now = performance.now();
+            if ((rel > 0.3 && rel < 0.7) || (moved < HYST_PX && now - lastFlipAt < HYST_MS)) {
+                after = lastFlipAfter;
+            }
+        }
+    }
     if (ITEMS[j].isLogo) {
         if (ITEMS[j].pack != null) {
+            markDropCard(card, true);
             aimAt(j, j + 1);
             return;
         }
         aimedPack = null;
+        clearDropMark();
         clearDragTarget();
         return;
     }
-    // Which SIDE of the tile the pointer is on decides before-or-after, so the
-    // last slot of a row is reachable and the gesture reads the way it looks.
-    const r = card.getBoundingClientRect();
-    // The pack comes from the card the pointer is ON, the position from which
-    // half of it. Read it BEFORE the move, while the list still says where this
-    // card sits.
-    // oxfmt-ignore
-    aimAt(j, (e.clientX > r.left + r.width / 2) ? j + 1 : j);
+    lastFlipKey = key;
+    lastFlipAfter = after;
+    lastFlipAt = performance.now();
+    lastPointerX = e.clientX;
+    lastPointerY = e.clientY;
+    markDropCard(card, after);
+    aimAt(j, after ? j + 1 : j);
 });
 /** Put the carried run in front of the item now at `slot`, keeping its own
  *  internal order however far it travels. No-op when it is already there. */
@@ -203,6 +293,10 @@ function endDrag(committed) {
     dragKey = null;
     dragSnap = null;
     aimedPack = undefined;
+    dragPackCounts = null;
+    dragLogoPacks = null;
+    lastFlipKey = null;
+    clearDropMark();
     clearDragTarget();
     // The tray refuses to re-render while a drag is in progress, and the drop
     // (which moves a held emoji back into the grid) runs BEFORE this point -- so
@@ -225,10 +319,13 @@ const EDGE_MAX = 42; // px per frame at the very edge
 let edgeSpeed = 0;
 let edgeFrame = null;
 function edgeScroll(y) {
-    const over = EDGE_BAND - y; // >0 once inside the top band
+    const header = document.querySelector('header');
+    const topBand = header ? header.getBoundingClientRect().bottom + 90 : EDGE_BAND;
+    const over = topBand - y; // >0 once near or over the sticky header
     const under = y - (innerHeight - EDGE_BAND); // >0 once inside the bottom band
     const depth = over > 0 ? -over : under > 0 ? under : 0;
-    edgeSpeed = Math.max(-EDGE_MAX, Math.min(EDGE_MAX, Math.round((depth / EDGE_BAND) * EDGE_MAX)));
+    const band = over > 0 ? Math.max(EDGE_BAND, topBand) : EDGE_BAND;
+    edgeSpeed = Math.max(-EDGE_MAX, Math.min(EDGE_MAX, Math.round((depth / band) * EDGE_MAX)));
     if (edgeSpeed && edgeFrame === null)
         stepEdge();
 }
@@ -372,16 +469,34 @@ document.addEventListener('dragover', (e) => {
     if (dragKey === null)
         return;
     e.preventDefault();
-    if (!(e.target instanceof Element) || !e.target.closest('#grid'))
+    if (!(e.target instanceof Element) || !e.target.closest('#grid')) {
+        clearDropMark();
         clearDragTarget();
+    }
     edgeScroll(e.clientY);
 });
 document.addEventListener('dragend', () => endDrag(false));
-// A drop anywhere outside the grid: cancel rather than reorder by guesswork.
+document.addEventListener('keydown', (e) => {
+    if (dragKey !== null && e.key === 'Escape') {
+        e.preventDefault();
+        endDrag(false);
+    }
+});
+// Allow drops inside #grid margin when aimedPack was set; cancel only outside.
 document.addEventListener('drop', (e) => {
     if (dragKey === null)
         return;
     e.preventDefault();
-    if (!(e.target instanceof Element) || !e.target.closest('#grid'))
+    const inGrid = e.target instanceof Element && !!e.target.closest('#grid');
+    if (!inGrid)
         endDrag(false);
+    else if (aimedPack !== undefined) {
+        stopEdgeScroll();
+        if (!acceptDrop())
+            endDrag(false);
+        else {
+            commitDrag();
+            endDrag(true);
+        }
+    }
 });

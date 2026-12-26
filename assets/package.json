@@ -2,11 +2,13 @@
   "name": "numera-panel-browser-tests",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.13.0" },
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "test": "playwright test",
     "test:contracts": "playwright test panel_page_actions panel_page_grid",
-    "test:browser": "playwright test panel_browser panel_queues panel_curation panel_perf"
+    "test:browser": "playwright test panel_browser panel_queues panel_curation panel_curation_selection panel_perf panel_v390"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

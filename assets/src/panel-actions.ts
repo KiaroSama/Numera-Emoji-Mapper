@@ -50,6 +50,90 @@ function invertPicked(): void {
     for (const it of ITEMS) if (!it.isLogo && it.included) markPicked(it.key, !picked.has(it.key));
     paintSelLabel();
 }
+// ---- zoom & keyboard shortcuts -------------------------------------------
+let zoomAnchor = -1;
+function firstVisibleIndex(): number {
+    if (!rows.length) return -1;
+    let r = rowAt(scrollY + headerH - gridTop);
+    while (r < rows.length && rows[r].sep) r++;
+    if (r >= rows.length) return -1;
+    const row = rows[r];
+    if (row.sep) return -1;
+    if (row.indices.includes(zoomAnchor)) return zoomAnchor;
+    return row.start;
+}
+function setZoom(z: number): void {
+    z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+    if (z === zoom) return;
+    remember();
+    const anchor = firstVisibleIndex();
+    zoomAnchor = anchor;
+    zoom = z;
+    for (const c of cards.values()) {
+        const img = c.querySelector<HTMLImageElement>('img[data-anim]');
+        const key = c.dataset.key;
+        if (img && key) previewSources(img, encodeURIComponent(key));
+    }
+    prefs.set('panelZoom', String(z));
+    paintZoom();
+    layoutRows();
+    render();
+    measure();
+    if (anchor >= 0) {
+        const anchorRow = rowOfItem[anchor];
+        if (anchorRow !== undefined) scrollTo(0, gridTop + rows[anchorRow].top - headerH);
+    }
+    render();
+}
+function paintZoom(): void {
+    requireEl<HTMLInputElement>('zoomReset').value = Math.round(zoom * 100) + '%';
+}
+function loadZoom(): void {
+    const z = parseFloat(prefs.get('panelZoom', '1')) || 1;
+    zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+    paintZoom();
+}
+requireEl('zoomIn').onclick = () => setZoom(zoom * ZOOM_STEP);
+requireEl('zoomOut').onclick = () => setZoom(zoom / ZOOM_STEP);
+addEventListener(
+    'wheel',
+    (e: WheelEvent) => {
+        if (!e.ctrlKey) return;
+        e.preventDefault();
+        setZoom(e.deltaY < 0 ? zoom * ZOOM_STEP : zoom / ZOOM_STEP);
+    },
+    { passive: false },
+);
+addEventListener('keydown', (e: KeyboardEvent) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (e.key === '=' || e.key === '+') {
+        e.preventDefault();
+        setZoom(zoom * ZOOM_STEP);
+    } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        setZoom(zoom / ZOOM_STEP);
+    } else if (e.key === '0') {
+        e.preventDefault();
+        setZoom(1);
+    } else if (!e.shiftKey && e.key.toLowerCase() === 'd') {
+        const target = e.target;
+        if (
+            target instanceof Element &&
+            target.closest('input, textarea, select, [contenteditable]')
+        )
+            return;
+        e.preventDefault();
+        if (selMode) {
+            remember();
+            clearPicked();
+            toast('Cleared picked emoji (Ctrl+D)');
+        } else {
+            setAll(() => false);
+            toast('Deselected all emoji (Ctrl+D)');
+        }
+    }
+});
+
 const zoomInput = requireEl<HTMLInputElement>('zoomReset');
 function applyZoomInput(): void {
     const n = Number(zoomInput.value.replace(/%$/, '').trim());
@@ -247,32 +331,72 @@ requireEl('anim').onclick = () => {
     prefs.set('animOn', ANIM_ON ? '1' : '0');
     applyAnim();
 };
-// Preview backdrop switcher: makes black / hollow / faint emoji visible.
-const BGS: readonly Backdrop[] = ['checker', 'light', 'dark', 'gray'];
+// Preview backdrop switcher: direct presets, custom color, and cycling button.
+const BGS: readonly Backdrop[] = ['checker', 'black', 'white', 'gray', 'light', 'dark', 'custom'];
+const CYCLE_BGS: readonly Backdrop[] = ['checker', 'light', 'dark', 'gray'];
 const BGLABEL: Record<Backdrop, string> = {
     checker: 'Checker',
+    black: 'Black',
+    white: 'White',
+    gray: 'Gray',
     light: 'Light',
     dark: 'Dark',
-    gray: 'Gray',
+    custom: 'Custom',
 };
+const bgCustomInput = document.getElementById('bgCustom') as HTMLInputElement | null;
+const bgPresetBtns = document.querySelectorAll<HTMLButtonElement>('button[data-bg]');
 function isBackdrop(value: string): value is Backdrop {
-    return value === 'checker' || value === 'light' || value === 'dark' || value === 'gray';
+    return (
+        value === 'checker' ||
+        value === 'black' ||
+        value === 'white' ||
+        value === 'gray' ||
+        value === 'light' ||
+        value === 'dark' ||
+        value === 'custom'
+    );
+}
+function sanitizeHex(value: string): string {
+    return /^#[0-9a-fA-F]{6}$/.test(value) ? value.toLowerCase() : '#1e293b';
+}
+function applyCustomBgColor(hex: string): void {
+    const clean = sanitizeHex(hex);
+    document.documentElement.style.setProperty('--thumb-custom-bg', clean);
+    if (bgCustomInput && bgCustomInput.value.toLowerCase() !== clean) bgCustomInput.value = clean;
+    prefs.set('emojiBgCustom', clean);
 }
 function applyBg(b: string): void {
-    // A stored value can be anything -- an older build's name, or a profile that
-    // hands back a string nobody here wrote. Unknown means the default, not a
-    // backdrop class that matches no rule and a label reading "undefined".
     const backdrop: Backdrop = isBackdrop(b) ? b : 'checker';
     BGS.forEach(x => document.body.classList.remove('bg-' + x));
     document.body.classList.add('bg-' + backdrop);
+    if (backdrop === 'custom') applyCustomBgColor(prefs.get('emojiBgCustom', '#1e293b'));
     requireEl('bg').textContent = 'Backdrop: ' + BGLABEL[backdrop];
+    for (const btn of bgPresetBtns) {
+        btn.setAttribute('aria-pressed', String(btn.dataset.bg === backdrop));
+    }
     prefs.set('emojiBg', backdrop);
 }
 requireEl('bg').onclick = () => {
     remember();
     const cur = BGS.find(x => document.body.classList.contains('bg-' + x)) ?? 'checker';
-    applyBg(BGS[(BGS.indexOf(cur) + 1) % BGS.length]);
+    const idx = CYCLE_BGS.indexOf(cur);
+    applyBg(idx >= 0 ? CYCLE_BGS[(idx + 1) % CYCLE_BGS.length] : 'checker');
 };
+for (const btn of bgPresetBtns) {
+    btn.addEventListener('click', () => {
+        const val = btn.dataset.bg;
+        if (val && isBackdrop(val)) {
+            remember();
+            applyBg(val);
+        }
+    });
+}
+if (bgCustomInput) {
+    bgCustomInput.addEventListener('input', () => {
+        applyCustomBgColor(bgCustomInput.value);
+        applyBg('custom');
+    });
+}
 async function copyText(text: string): Promise<void> {
     if (!text) return;
     // The panel is served from a loopback host, which IS a secure context, so
@@ -317,6 +441,7 @@ function toast(msg: string): void {
 }
 
 function bootPanel(): void {
+    applyCustomBgColor(prefs.get('emojiBgCustom', '#1e293b'));
     applyBg(prefs.get('emojiBg', 'checker'));
     loadZoom();
     measure();

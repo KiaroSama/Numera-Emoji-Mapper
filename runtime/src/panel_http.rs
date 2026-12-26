@@ -485,17 +485,45 @@ async fn route(State(panel): State<Arc<Panel>>, request: Request) -> Response {
         let Some(source) = source else {
             return response(404, "not found", "text/plain", "no-store");
         };
-        return match panel
+        let capped_fps = fps.min(maximum);
+        let if_none_match = header(&parts.headers, "if-none-match").to_owned();
+        if let Some(etag) = panel
             .previews
-            .bytes(&key, &source, fps.min(maximum), still, size)
-            .await
+            .preview_etag(&key, &source, capped_fps, still, size)
+            && if_none_match == etag
         {
-            Ok(bytes) => response(
-                200,
-                bytes,
+            let mut r = response(
+                304,
+                Body::empty(),
                 "image/webp",
                 "public, max-age=31536000, immutable",
-            ),
+            );
+            if let Ok(v) = etag.parse() {
+                r.headers_mut().insert("etag", v);
+            }
+            return r;
+        }
+        return match panel
+            .previews
+            .bytes(&key, &source, capped_fps, still, size)
+            .await
+        {
+            Ok(bytes) => {
+                let mut r = response(
+                    200,
+                    bytes,
+                    "image/webp",
+                    "public, max-age=31536000, immutable",
+                );
+                if let Some(etag) = panel
+                    .previews
+                    .preview_etag(&key, &source, capped_fps, still, size)
+                    && let Ok(v) = etag.parse()
+                {
+                    r.headers_mut().insert("etag", v);
+                }
+                r
+            }
             Err(e) => {
                 panel.log.event("WARNING", "preview", &e);
                 response(404, "no preview", "text/plain", "no-store")

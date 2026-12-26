@@ -359,22 +359,28 @@ pub fn cargo_targets(root: &Path) -> Result<CargoTargets, String> {
         .join("runtime/Cargo.toml")
         .canonicalize()
         .map_err(|e| e.to_string())?;
-    let output = std::process::Command::new(
-        std::env::var_os("CARGO")
-            .or_else(|| option_env!("CARGO").map(Into::into))
-            .unwrap_or_else(|| "cargo".into()),
-    )
-    .args([
-        "metadata",
-        "--locked",
-        "--offline",
-        "--no-deps",
-        "--format-version=1",
-        "--manifest-path",
-    ])
-    .arg(&manifest)
-    .output()
-    .map_err(|e| format!("cannot inspect actual Cargo test target wiring: {e}"))?;
+    let cargo = std::env::var_os("CARGO")
+        .or_else(|| option_env!("CARGO").map(Into::into))
+        .unwrap_or_else(|| "cargo".into());
+    let cargo_path = Path::new(&cargo);
+    if cargo.is_empty()
+        || cargo_path.to_string_lossy().contains('\0')
+        || (cargo_path.is_absolute() && !cargo_path.is_file())
+    {
+        return Err("invalid CARGO executable path".into());
+    }
+    let output = std::process::Command::new(cargo_path)
+        .args([
+            "metadata",
+            "--locked",
+            "--offline",
+            "--no-deps",
+            "--format-version=1",
+            "--manifest-path",
+        ])
+        .arg(&manifest)
+        .output()
+        .map_err(|e| format!("cannot inspect actual Cargo test target wiring: {e}"))?;
     if !output.status.success() {
         return Err(format!(
             "actual Cargo target inventory failed: {}",

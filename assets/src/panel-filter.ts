@@ -21,6 +21,7 @@ function searchTextOf(item: PanelItem): string {
     if (hay === undefined) {
         hay = [
             item.key,
+            item.copyId,
             item.label,
             item.emoji,
             ...(item.sourceSets ?? []),

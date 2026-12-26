@@ -182,6 +182,14 @@ function makeCard(it) {
         hdr.appendChild(el('span', 'tick', it.included ? '✓' : '✕'));
     if (!it.isLogo)
         hdr.appendChild(el('span', 'pick'));
+    if (zoom < COMPACT_BELOW && it.copyId) {
+        const mini = el('button', 'id-mini copyable', 'ID');
+        mini.type = 'button';
+        mini.dataset.copy = it.copyId;
+        mini.title = 'Click to copy ' + it.copyId;
+        mini.setAttribute('aria-label', 'Copy emoji ID ' + it.copyId);
+        hdr.appendChild(mini);
+    }
     card.appendChild(hdr);
     card.appendChild(makeThumb(it));
     // Show Telegram's underlying glyph (hidden in compact cards to drop DOM nodes).
@@ -193,8 +201,9 @@ function makeCard(it) {
         : 'This emoji carries no glyph';
     card.appendChild(gl);
     const lbl = el('div', 'lbl', it.label || '');
-    // copyId is decided server-side (panel.copy_id_for) so it is unit-tested.
-    if (it.copyId) {
+    // copyId prefers the live published custom_emoji_id (falls back to premium-id:).
+    const isLabelId = !!it.copyId && it.label === 'premium-id:' + it.copyId;
+    if (it.copyId && isLabelId) {
         lbl.classList.add('copyable');
         lbl.dataset.copy = it.copyId;
         lbl.title = 'Click to copy ' + it.copyId;
@@ -203,6 +212,14 @@ function makeCard(it) {
         lbl.title = it.label; // the clamp may have cut it short
     }
     card.appendChild(lbl);
+    if (it.copyId && !isLabelId) {
+        const chip = el('button', 'id-chip copyable', it.copyId);
+        chip.type = 'button';
+        chip.dataset.copy = it.copyId;
+        chip.title = 'Click to copy ' + it.copyId;
+        chip.setAttribute('aria-label', 'Copy emoji ID ' + it.copyId);
+        card.appendChild(chip);
+    }
     const sub = el('div', 'sub', it.isLogo ? 'always first, not part of the catalog' : it.key.slice(0, 10) + '…');
     // Catalog content hash, not a Telegram custom-emoji ID.
     if (!it.isLogo)
@@ -489,7 +506,7 @@ function mount(k) {
     c.classList.toggle('drag', carried.has(it.key));
     return c;
 }
-/** Take a card out of the document and out of `cards`. */
+/** Take a card out of the document and release decoded media buffers. */
 function unmountCard(c) {
     const key = c.dataset.key;
     if (key)
@@ -498,13 +515,15 @@ function unmountCard(c) {
         if (animIO)
             animIO.unobserve(n);
         forgetNode(n);
-        // A detached <video> keeps its player, and its decoder, until the garbage
-        // collector gets round to it. Release it now: fifty-six of them alive at
-        // once is what the old page paid for on every load.
         if (n instanceof HTMLVideoElement && n.dataset.play) {
             if (videoIO)
                 videoIO.unobserve(n);
             attachVideo(n, false);
+        }
+    }
+    if (!key || !carried.has(key)) {
+        for (const img of c.querySelectorAll('img')) {
+            img.removeAttribute('src');
         }
     }
     c.remove();
@@ -607,104 +626,7 @@ function relayout() {
     layoutRows();
     render();
 }
-// ---- zoom ----------------------------------------------------------------
-// The item at the top of the screen stays at the top of the screen: zooming
-// is for seeing more or less of the same place, not for losing it.
-let zoomAnchor = -1; // the item a run of zooms is holding at the top
-function firstVisibleIndex() {
-    if (!rows.length)
-        return -1;
-    let r = rowAt(scrollY + headerH - gridTop);
-    while (r < rows.length && rows[r].sep)
-        r++;
-    if (r >= rows.length)
-        return -1;
-    const row = rows[r];
-    if (row.sep)
-        return -1;
-    // Consecutive zooms hold the SAME item. Reading the top of the screen hands
-    // back its ROW's first item, and a changed column count can only move that
-    // backwards -- so zooming in and back out ratcheted the grid down one row per
-    // step. Scrolling moves the top row off the held item, which drops it.
-    if (row.indices.includes(zoomAnchor))
-        return zoomAnchor;
-    return row.start;
-}
-function setZoom(z) {
-    z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
-    if (z === zoom)
-        return;
-    remember();
-    const anchor = firstVisibleIndex();
-    zoomAnchor = anchor;
-    zoom = z;
-    for (const c of cards.values()) {
-        const img = c.querySelector('img[data-anim]');
-        const key = c.dataset.key;
-        if (img && key)
-            previewSources(img, encodeURIComponent(key));
-    }
-    prefs.set('panelZoom', String(z));
-    paintZoom();
-    layoutRows();
-    // render() BEFORE the scroll: the spacers are what give the document its
-    // height, and a browser clamps a scroll against the height it HAS. Scrolling
-    // first meant zooming in at the bottom of a thousand cards was clamped
-    // against the old, shorter document and landed two hundred cards early.
-    // measure() after it, because the header and the banner decide how much of
-    // the top the anchor has to clear.
-    render();
-    measure();
-    if (anchor >= 0) {
-        const anchorRow = rowOfItem[anchor];
-        if (anchorRow !== undefined)
-            scrollTo(0, gridTop + rows[anchorRow].top - headerH);
-    }
-    render();
-}
-function paintZoom() {
-    // .value, not .textContent -- zoomReset is a typeable <input> now (an exact
-    // percentage was the one thing the +/- buttons and Ctrl+wheel could not
-    // give), and .textContent on an <input> silently does nothing at all.
-    requireEl('zoomReset').value = Math.round(zoom * 100) + '%';
-}
-function loadZoom() {
-    // `|| 1` covers a stored value that is not a number at all: NaN would clamp
-    // to ZOOM_MIN and the panel would open at 40 % for good.
-    const z = parseFloat(prefs.get('panelZoom', '1')) || 1;
-    zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
-    paintZoom();
-}
-requireEl('zoomIn').onclick = () => setZoom(zoom * ZOOM_STEP);
-requireEl('zoomOut').onclick = () => setZoom(zoom / ZOOM_STEP);
-// Typing a value, Enter to reset (dblclick) and Ctrl+0 all live in
-// panel-holding.ts -- a plain click has to leave the caret alone now that
-// this is a text field, not a button.
-// Ctrl+wheel is the browser's own page zoom; this takes it over for the grid,
-// which is what anyone rolling the wheel with Ctrl held over a grid means.
-// passive:false is what allows preventDefault to stop the browser zoom.
-addEventListener('wheel', (e) => {
-    if (!e.ctrlKey)
-        return;
-    e.preventDefault();
-    setZoom(e.deltaY < 0 ? zoom * ZOOM_STEP : zoom / ZOOM_STEP);
-}, { passive: false });
-addEventListener('keydown', (e) => {
-    if (!(e.ctrlKey || e.metaKey))
-        return;
-    if (e.key === '=' || e.key === '+') {
-        e.preventDefault();
-        setZoom(zoom * ZOOM_STEP);
-    }
-    else if (e.key === '-' || e.key === '_') {
-        e.preventDefault();
-        setZoom(zoom / ZOOM_STEP);
-    }
-    else if (e.key === '0') {
-        e.preventDefault();
-        setZoom(1);
-    }
-});
+// Zoom controls and shortcuts moved to panel-actions.ts to keep this module concise.
 // ---- scrolling and resizing ---------------------------------------------
 // One render per frame at most, however many scroll events arrive.
 let scrollRaf = null;

@@ -184,7 +184,18 @@ export interface TgSentMessage {
     chat: { id: number };
 }
 
+const HTML_ESCAPES: Readonly<Record<string, string>> = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+};
+
 /** Escape text before it goes into a parse_mode=HTML message. */
 export function escapeHtml(s: string): string {
-    return s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    let out = "";
+    for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        out += HTML_ESCAPES[ch] ?? ch;
+    }
+    return out;
 }

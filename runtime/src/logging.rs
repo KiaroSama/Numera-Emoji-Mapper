@@ -554,8 +554,12 @@ mod tests {
                 serde_json::from_slice(&std::fs::read(case.join("observed.json")).unwrap())
                     .unwrap();
             assert_eq!(report["mode"], mode);
-            let path = PathBuf::from(report["path"].as_str().unwrap());
-            assert_eq!(path.parent().unwrap(), case.join("logs"));
+            let logs_root = case.join("logs").canonicalize().unwrap();
+            let path = PathBuf::from(report["path"].as_str().unwrap())
+                .canonicalize()
+                .unwrap();
+            assert!(path.starts_with(&logs_root));
+            assert_eq!(path.parent().unwrap(), logs_root);
             let text = std::fs::read_to_string(path).unwrap();
             for sink in [&completed.stdout, &completed.stderr, &text] {
                 assert!(
