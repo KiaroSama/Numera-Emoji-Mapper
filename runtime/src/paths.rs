@@ -45,39 +45,6 @@ fn safe_data_relative(data_dir: &Path, stored: &str) -> Option<PathBuf> {
     (!clean.as_os_str().is_empty()).then(|| data_dir.join(clean))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::resolve;
-
-    #[test]
-    fn resolves_project_relative_bare_data_relative_and_blocks_traversal() {
-        let root = tempfile::tempdir().unwrap();
-        let data = root.path().join("collection");
-        let nested = data.join("media").join("static");
-        std::fs::create_dir_all(&nested).unwrap();
-        let sample = nested.join("sample.png");
-        std::fs::write(&sample, b"png").unwrap();
-
-        let proj_file = root.path().join("legacy.png");
-        std::fs::write(&proj_file, b"legacy").unwrap();
-
-        assert_eq!(
-            resolve(data.as_path(), "legacy.png", root.path()),
-            proj_file
-        );
-        assert_eq!(
-            resolve(data.as_path(), r"media\static\sample.png", root.path()),
-            sample
-        );
-        assert_eq!(
-            resolve(data.as_path(), "./media/static/sample.png", root.path()),
-            data.join("media/static/sample.png")
-        );
-        let escaped = resolve(data.as_path(), r"..\legacy.png", root.path());
-        assert!(!escaped.starts_with(&data));
-    }
-}
-
 fn equal_component(a: Component<'_>, b: Component<'_>) -> bool {
     #[cfg(windows)]
     {
@@ -117,4 +84,37 @@ pub fn store(data_dir: &Path, path: &Path) -> std::io::Result<String> {
     path.to_str().map(str::to_owned).ok_or_else(|| {
         std::io::Error::new(std::io::ErrorKind::InvalidData, "media path is not UTF-8")
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve;
+
+    #[test]
+    fn resolves_project_relative_bare_data_relative_and_blocks_traversal() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("collection");
+        let nested = data.join("media").join("static");
+        std::fs::create_dir_all(&nested).unwrap();
+        let sample = nested.join("sample.png");
+        std::fs::write(&sample, b"png").unwrap();
+
+        let proj_file = root.path().join("legacy.png");
+        std::fs::write(&proj_file, b"legacy").unwrap();
+
+        assert_eq!(
+            resolve(data.as_path(), "legacy.png", root.path()),
+            proj_file
+        );
+        assert_eq!(
+            resolve(data.as_path(), r"media\static\sample.png", root.path()),
+            sample
+        );
+        assert_eq!(
+            resolve(data.as_path(), "./media/static/sample.png", root.path()),
+            data.join("media/static/sample.png")
+        );
+        let escaped = resolve(data.as_path(), r"..\legacy.png", root.path());
+        assert!(!escaped.starts_with(&data));
+    }
 }
