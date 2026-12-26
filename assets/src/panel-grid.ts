@@ -502,6 +502,16 @@ function mount(k: number): HTMLDivElement {
     return c;
 }
 
+const releaseImgs: HTMLImageElement[] = [];
+let releaseTimer: number | null = null;
+function flushReleaseImgs(): void {
+    releaseTimer = null;
+    const batch = releaseImgs.splice(0);
+    for (const img of batch) {
+        if (!img.isConnected) img.removeAttribute('src');
+    }
+}
+
 /** Take a card out of the document and release decoded media buffers. */
 function unmountCard(c: HTMLElement): void {
     const key = c.dataset.key;
@@ -514,12 +524,15 @@ function unmountCard(c: HTMLElement): void {
             attachVideo(n, false);
         }
     }
+    c.remove();
     if (!key || !carried.has(key)) {
-        for (const img of c.querySelectorAll('img')) {
-            img.removeAttribute('src');
+        // Defer src clearing past the microtask checkpoint so detached nodes release
+        // bitmaps without triggering transient MutationObserver churn during scroll.
+        for (const img of c.querySelectorAll('img')) releaseImgs.push(img);
+        if (releaseImgs.length && releaseTimer === null) {
+            releaseTimer = window.setTimeout(flushReleaseImgs, 0);
         }
     }
-    c.remove();
 }
 
 function setSpacer(node: HTMLElement, h: number): void {
